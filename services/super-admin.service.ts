@@ -32,13 +32,13 @@ export const superAdminService = {
     try {
       const query = new URLSearchParams();
       if (params?.page) query.append('page', params.page.toString());
-      const safeLimit = Math.min(params?.limit || 100, 100);
+      const safeLimit = Math.min(params?.limit || 50, 50);
       query.append('limit', safeLimit.toString());
       if (params?.role && params.role !== 'ALL') query.append('role', params.role);
       if (params?.schoolId && params.schoolId !== 'ALL') query.append('schoolId', params.schoolId);
       if (params?.search) query.append('search', params.search);
 
-      const qs = query.toString() ? `?${query.toString()}` : '?limit=100';
+      const qs = query.toString() ? `?${query.toString()}` : '?limit=50';
       const response: any = await apiClient.get(`/users${qs}`);
       return response;
     } catch (error) {
@@ -221,7 +221,7 @@ export const superAdminService = {
     try {
       const query = new URLSearchParams();
       if (params?.page) query.append('page', params.page.toString());
-      const safeLimit = Math.min(params?.limit || 50, 100);
+      const safeLimit = Math.min(params?.limit || 50, 50);
       query.append('limit', safeLimit.toString());
       if (params?.action) query.append('action', params.action);
       if (params?.userId) query.append('userId', params.userId);

@@ -1,6 +1,16 @@
-/**
- * Teacher Timetable Page
- * Thin routing file - exports from module
- */
+import React from 'react';
+import dynamic from 'next/dynamic';
+import AdminLayout from '@/components/layouts/AdminLayout';
+import { PageLoadingFallback } from '@/components/ui/PageLoadingFallback';
 
-export { default } from '@/modules/admin/timetable/teacher/TeacherTimetable';
+const LazyPageModule = dynamic(() => import('@/modules/admin/timetable/teacher/TeacherTimetable'), {
+  loading: () => <PageLoadingFallback />,
+});
+
+export default function Page() {
+  return <LazyPageModule />;
+}
+
+Page.getLayout = function getLayout(page: React.ReactElement) {
+  return <AdminLayout>{page}</AdminLayout>;
+};

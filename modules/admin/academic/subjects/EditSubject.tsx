@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { subjectsService } from '@/services/subjects.service';
 import { subjectSchema, SubjectSchema } from '@/utils/validation';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import Skeleton from '@/components/ui/Skeleton';
 import {
     ArrowLeft,
@@ -26,9 +27,13 @@ export default function EditSubject() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<SubjectSchema>({
-        resolver: zodResolver(subjectSchema)
+    const { register, handleSubmit, reset, formState: { errors, isSubmitting, isDirty } } = useForm<SubjectSchema>({
+        resolver: zodResolver(subjectSchema),
+        mode: 'onChange',
+        reValidateMode: 'onChange',
     });
+
+    const { allowNextNavigation } = useUnsavedChanges(isDirty);
 
     useEffect(() => {
         if (!id) return;
@@ -53,6 +58,8 @@ export default function EditSubject() {
     const onSubmit = async (data: SubjectSchema) => {
         try {
             await subjectsService.update(id as string, data);
+            allowNextNavigation();
+            reset(data);
             toast.success('Curriculum entity successfully synchronized');
             router.push('/admin/subjects');
         } catch (err: any) {

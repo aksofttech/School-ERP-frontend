@@ -1,1 +1,16 @@
-export { default } from '@/modules/admin/fees/dashboard/FeeDashboard';
+import React from 'react';
+import dynamic from 'next/dynamic';
+import AdminLayout from '@/components/layouts/AdminLayout';
+import { PageLoadingFallback } from '@/components/ui/PageLoadingFallback';
+
+const LazyPageModule = dynamic(() => import('@/modules/admin/fees/dashboard/FeeDashboard'), {
+  loading: () => <PageLoadingFallback />,
+});
+
+export default function Page() {
+  return <LazyPageModule />;
+}
+
+Page.getLayout = function getLayout(page: React.ReactElement) {
+  return <AdminLayout>{page}</AdminLayout>;
+};

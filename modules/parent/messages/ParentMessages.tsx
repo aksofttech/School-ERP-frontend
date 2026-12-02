@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useParent } from '@/contexts/ParentContext';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     Bell,
     Megaphone,
@@ -33,6 +34,7 @@ export default function ParentMessages() {
     const [activeTab, setActiveTab] = useState<'announcements' | 'teachers'>('announcements');
     const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
     const [searchQuery, setSearchQuery] = useState('');
+    const debouncedSearchQuery = useDebounce(searchQuery, 350);
     const [selectedCircular, setSelectedCircular] = useState<any>(null);
     const [activeThreadId, setActiveThreadId] = useState<number>(1);
     const [messageInput, setMessageInput] = useState('');
@@ -113,13 +115,14 @@ export default function ParentMessages() {
 
     // Filtered Announcements
     const filteredAnnouncements = useMemo(() => {
+        const q = debouncedSearchQuery.toLowerCase();
         return announcements.filter(item => {
             const matchesCategory = categoryFilter === 'ALL' || item.category === categoryFilter;
-            const matchesSearch = item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                                  item.content.toLowerCase().includes(searchQuery.toLowerCase());
+            const matchesSearch = !q || item.title.toLowerCase().includes(q) ||
+                                  item.content.toLowerCase().includes(q);
             return matchesCategory && matchesSearch;
         });
-    }, [categoryFilter, searchQuery]);
+    }, [categoryFilter, debouncedSearchQuery]);
 
     // Teacher Communications Threads
     const [threads, setThreads] = useState([
@@ -129,7 +132,7 @@ export default function ParentMessages() {
             role: 'Class Teacher • Class 10th-A',
             wardName: 'Aarav Agarwal',
             subject: 'Mathematics & Class Incharge',
-            avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Rajesh',
+            avatar: 'https://api.dicebear.com/7.x/avataaars/webp?seed=Rajesh&size=96',
             unread: 1,
             lastMsg: 'Aarav has shown strong progress in Quadratic Equations and Unit Test 2.',
             time: '10:30 AM',

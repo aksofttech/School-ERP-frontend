@@ -13,9 +13,12 @@ interface AssignSubjectDto {
 }
 
 class SubjectsService {
-  async getAll(): Promise<Subject[]> {
-    const response = await apiClient.get(API_ENDPOINTS.SUBJECTS);
-    return response.data!;
+  async getAll(params?: { page?: number; limit?: number }): Promise<Subject[]> {
+    const safeLimit = Math.min(params?.limit || 50, 50);
+    const response: any = await apiClient.get(API_ENDPOINTS.SUBJECTS, {
+      params: { page: params?.page || 1, limit: safeLimit },
+    });
+    return (Array.isArray(response) ? response : response?.data) || [];
   }
 
   async getById(id: string): Promise<Subject> {

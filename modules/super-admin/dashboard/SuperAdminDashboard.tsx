@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import StatCard from '@/components/ui/StatCard';
 import SuperAdminLayout from '@/components/layouts/SuperAdminLayout';
+import Skeleton from '@/components/ui/Skeleton';
 import { useStats } from '@/hooks/useStats';
 import { useState } from 'react';
 import { toast } from 'react-hot-toast';
@@ -101,7 +102,14 @@ export default function SuperAdminDashboard() {
                     </div>
                 </div>
 
-                {/* Stats Grid */}
+                {/* Stats Grid (Skeleton placeholders during critical fetch) */}
+                {loading && !stats ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        {[1, 2, 3, 4].map((i) => (
+                            <Skeleton key={i} className="h-32 w-full rounded-2xl" />
+                        ))}
+                    </div>
+                ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                     <StatCard
                         title="Active Schools"
@@ -136,6 +144,7 @@ export default function SuperAdminDashboard() {
                         color="orange"
                     />
                 </div>
+                )}
 
                 {/* Middle Section: Trends & Health */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { authService } from '@/services/auth.service';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import AuthLayout from '@/components/layouts/AuthLayout';
 import {
     Mail,
@@ -20,14 +21,14 @@ import {
 import { toast } from 'react-hot-toast';
 
 const registerSchema = z.object({
-    schoolName: z.string().min(3, 'School name must be at least 3 characters'),
-    firstName: z.string().min(2, 'First name is required'),
-    lastName: z.string().min(2, 'Last name is required'),
-    email: z.string().email('Invalid email format'),
-    password: z.string().min(8, 'Password must be at least 8 characters'),
+    schoolName: z.string().trim().min(3, 'School name kam se kam 3 characters ka hona chahiye'),
+    firstName: z.string().trim().min(2, 'First name zaroori hai'),
+    lastName: z.string().trim().min(2, 'Last name zaroori hai'),
+    email: z.string().trim().email('Sahi email address daalein'),
+    password: z.string().min(8, 'Password kam se kam 8 characters ka hona chahiye'),
     confirmPassword: z.string()
 }).refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords do not match",
+    message: 'Dono passwords match nahi ho rahe hain',
     path: ["confirmPassword"],
 });
 
@@ -37,14 +38,19 @@ export default function Register() {
     const router = useRouter();
     const [loading, setLoading] = useState(false);
 
-    const { register, handleSubmit, formState: { errors } } = useForm<RegisterFormValues>({
+    const { register, handleSubmit, formState: { errors, isDirty } } = useForm<RegisterFormValues>({
         resolver: zodResolver(registerSchema),
+        mode: 'onChange',
+        reValidateMode: 'onChange',
     });
+
+    const { allowNextNavigation } = useUnsavedChanges(isDirty);
 
     const onSubmit = async (data: RegisterFormValues) => {
         setLoading(true);
         try {
             await authService.register(data);
+            allowNextNavigation();
             toast.success('Account created successfully. Please login to proceed.');
             router.push('/auth/login');
         } catch (err: any) {

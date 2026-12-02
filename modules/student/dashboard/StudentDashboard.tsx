@@ -16,9 +16,9 @@ import {
     ChevronRight,
     ArrowRight,
     BookOpen,
-    Loader2,
     Inbox
 } from 'lucide-react';
+import Skeleton from '@/components/ui/Skeleton';
 import { useStudentDashboard } from '@/hooks/useStudentDashboard';
 import { useAuthContext } from '@/contexts/AuthContext';
 import StatCard from '@/components/ui/StatCard';
@@ -30,15 +30,25 @@ export default function StudentDashboard() {
 
     if (loading) {
         return (
-      <>
-        
-                <div className="h-[80vh] flex flex-col items-center justify-center space-y-4">
-                    <Loader2 className="w-10 h-10 text-primary animate-spin" />
-                    <p className="text-slate-500 font-medium animate-pulse">Loading your profile...</p>
+            <div className="space-y-6 animate-pulse">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-2">
+                        <Skeleton className="h-8 w-56 rounded-xl" />
+                        <Skeleton className="h-4 w-72 rounded-lg" />
+                    </div>
+                    <Skeleton className="h-10 w-36 rounded-xl" />
                 </div>
-            
-      </>
-    );
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                    {[1, 2, 3, 4].map((i) => (
+                        <Skeleton key={i} className="h-28 w-full rounded-2xl" />
+                    ))}
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <Skeleton className="lg:col-span-2 h-72 w-full rounded-3xl" />
+                    <Skeleton className="h-72 w-full rounded-3xl" />
+                </div>
+            </div>
+        );
     }
 
     if (error) {
@@ -49,51 +59,46 @@ export default function StudentDashboard() {
 
         if (isProfileMissing) {
             return (
-                <StudentLayout>
-                    <div className="h-[80vh] flex flex-col items-center justify-center space-y-4 text-center px-4">
-                        <div className="bg-amber-50 dark:bg-amber-900/20 p-4 rounded-full">
-                            <GraduationCap className="w-10 h-10 text-amber-500" />
-                        </div>
-                        <h2 className="text-xl font-bold text-slate-900 dark:text-white">Setup Needed</h2>
-                        <p className="text-slate-500 dark:text-slate-400 max-w-md">
-                            Your profile is not linked to any class. 
-                            Please contact the school office to complete your enrollment.
-                        </p>
-                        <button
-                            onClick={() => window.location.reload()}
-                            className="mt-4 px-6 py-2 border border-slate-300 dark:border-slate-600 rounded-lg shadow-sm text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                        >
-                            Check Again
-                        </button>
+                <div className="h-[80vh] flex flex-col items-center justify-center space-y-4 text-center px-4">
+                    <div className="bg-amber-50 dark:bg-amber-900/20 p-4 rounded-full">
+                        <GraduationCap className="w-10 h-10 text-amber-500" />
                     </div>
-                </StudentLayout>
+                    <h2 className="text-xl font-bold text-slate-900 dark:text-white">Setup Needed</h2>
+                    <p className="text-slate-500 dark:text-slate-400 max-w-md">
+                        Your profile is not linked to any class. 
+                        Please contact the school office to complete your enrollment.
+                    </p>
+                    <button
+                        onClick={() => window.location.reload()}
+                        className="mt-4 px-6 py-2 border border-slate-300 dark:border-slate-600 rounded-lg shadow-sm text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                    >
+                        Check Again
+                    </button>
+                </div>
             );
         }
 
         return (
-            <StudentLayout>
-                <div className="h-[80vh] flex flex-col items-center justify-center space-y-4">
-                    <div className="bg-red-50 dark:bg-red-900/20 p-4 rounded-full">
-                        <Activity className="w-10 h-10 text-red-500" />
-                    </div>
-                    <h2 className="text-xl font-bold text-slate-900 dark:text-white">Oops! Something went wrong</h2>
-                    <p className="text-slate-500 dark:text-slate-400 text-center max-w-md">{error}</p>
-                    <button
-                        onClick={() => window.location.reload()}
-                        className="px-6 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors"
-                    >
-                        Retry
-                    </button>
+            <div className="h-[80vh] flex flex-col items-center justify-center space-y-4">
+                <div className="bg-red-50 dark:bg-red-900/20 p-4 rounded-full">
+                    <Activity className="w-10 h-10 text-red-500" />
                 </div>
-            </StudentLayout>
+                <h2 className="text-xl font-bold text-slate-900 dark:text-white">Oops! Something went wrong</h2>
+                <p className="text-slate-500 dark:text-slate-400 text-center max-w-md">{error}</p>
+                <button
+                    onClick={() => window.location.reload()}
+                    className="px-6 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors"
+                >
+                    Retry
+                </button>
+            </div>
         );
     }
 
     if (!data) return null;
 
     return (
-        <StudentLayout>
-            <div className="space-y-8 animate-in fade-in duration-500 pb-12">
+        <div className="space-y-8 animate-in fade-in duration-500 pb-12">
                 {/* Page Header */}
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                     <div>
@@ -300,7 +305,6 @@ export default function StudentDashboard() {
                     </div>
                 </div>
             </div>
-        </StudentLayout>
     );
 }
 

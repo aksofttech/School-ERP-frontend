@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
   FileText,
   Plus,
@@ -22,6 +23,7 @@ import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { useExams } from '@/hooks/useExams';
 import Skeleton from '@/components/ui/Skeleton';
+import ResponsiveDataView from '@/components/ui/ResponsiveTable';
 import Button from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import {
@@ -52,6 +54,7 @@ export default function ExamList() {
   const { user } = useAuth();
   const rolePath = user?.role === 'TEACHER' ? 'teacher' : 'admin';
   const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearch = useDebounce(searchTerm, 350);
   const [selectedClass, setSelectedClass] = useState<string>('all');
   const [selectedType, setSelectedType] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'class' | 'subject' | 'date'>('class');
@@ -77,8 +80,8 @@ export default function ExamList() {
     let result = [...exams];
 
     // Search filter
-    if (searchTerm.trim()) {
-      const q = searchTerm.toLowerCase().trim();
+    if (debouncedSearch.trim()) {
+      const q = debouncedSearch.toLowerCase().trim();
       result = result.filter(
         (e: any) =>
           e.name?.toLowerCase().includes(q) ||
@@ -120,7 +123,7 @@ export default function ExamList() {
     });
 
     return result;
-  }, [exams, searchTerm, selectedClass, selectedType, sortBy, sortOrder]);
+  }, [exams, debouncedSearch, selectedClass, selectedType, sortBy, sortOrder]);
 
   // Aggregate stats
   const stats = useMemo(() => {
@@ -330,8 +333,54 @@ export default function ExamList() {
                 </div>
               </div>
 
-              {/* Table */}
-              <div className="overflow-x-auto">
+              {/* Table (Mobile Card View + Tablet Sticky Columns) */}
+              <ResponsiveDataView
+                items={sortedExams}
+                isLoading={loading}
+                className="p-4 md:p-0"
+                emptyTitle="No examinations match the criteria"
+                renderMobileCard={(exam: any) => {
+                  const formattedDate = new Date(exam.date).toLocaleDateString('en-IN', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                  });
+                  return (
+                    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 shadow-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-black text-slate-900 dark:text-white">{exam.name}</p>
+                          <p className="text-[11px] font-bold text-primary">
+                            {exam.class?.name || 'Class N/A'} • {formattedDate}
+                          </p>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold">
+                          {exam.type?.replace('_', ' ')}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                        <span className="font-bold text-slate-600 dark:text-slate-300">
+                          Marks: {exam.totalMarks} (Pass {exam.passingMarks})
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={`/${rolePath}/exams/marks/${exam.id}`}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 font-bold"
+                          >
+                            Marks
+                          </Link>
+                          <Link
+                            href={`/${rolePath}/exams/results/${exam.id}`}
+                            className="px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-600 font-bold"
+                          >
+                            Results
+                          </Link>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }}
+              >
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider font-semibold">
@@ -503,7 +552,7 @@ export default function ExamList() {
                     )}
                   </tbody>
                 </table>
-              </div>
+              </ResponsiveDataView>
             </div>
           </div>
         </>

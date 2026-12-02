@@ -31,7 +31,7 @@ export const useTransport = () => {
         }
     }, []);
 
-    const createRoute = async (data: any) => {
+    const createRoute = useCallback(async (data: any) => {
         setLoading(true);
         try {
             await transportService.createRoute(data);
@@ -44,9 +44,9 @@ export const useTransport = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [fetchRoutes]);
 
-    const createVehicle = async (data: any) => {
+    const createVehicle = useCallback(async (data: any) => {
         setLoading(true);
         try {
             await transportService.createVehicle(data);
@@ -60,7 +60,7 @@ export const useTransport = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [fetchVehicles]);
 
     return {
         loading,

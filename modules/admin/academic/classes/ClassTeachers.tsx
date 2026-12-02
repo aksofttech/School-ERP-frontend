@@ -1,12 +1,12 @@
-import React from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Head from 'next/head';
-import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { classesService } from '@/services/classes.service';
 import { teachersService } from '@/services/teachers.service';
 import { Class, Teacher } from '@/utils/types';
 import Skeleton from '@/components/ui/Skeleton';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     Search,
     MoreVertical,
@@ -28,6 +28,7 @@ export default function ClassTeachers() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearchTerm = useDebounce(searchTerm, 350);
 
     useEffect(() => {
         const fetchData = async () => {
@@ -50,12 +51,19 @@ export default function ClassTeachers() {
         fetchData();
     }, []);
 
-    const selectedClass = classes.find(c => c.id === selectedClassId);
-    const filteredTeachers = teachers.filter(t =>
-        `${t.firstName} ${t.lastName}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        t.employeeId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        t.department?.toLowerCase().includes(searchTerm.toLowerCase())
+    const selectedClass = useMemo(
+        () => classes.find(c => c.id === selectedClassId),
+        [classes, selectedClassId]
     );
+    const filteredTeachers = useMemo(() => {
+        const query = debouncedSearchTerm.trim().toLowerCase();
+        if (!query) return teachers;
+        return teachers.filter(t =>
+            `${t.firstName} ${t.lastName}`.toLowerCase().includes(query) ||
+            t.employeeId.toLowerCase().includes(query) ||
+            t.department?.toLowerCase().includes(query)
+        );
+    }, [teachers, debouncedSearchTerm]);
 
     if (error) {
         return (

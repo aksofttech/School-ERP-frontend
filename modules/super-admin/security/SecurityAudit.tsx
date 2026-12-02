@@ -1,5 +1,6 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     ShieldAlert,
     ShieldCheck,
@@ -54,6 +55,7 @@ export default function SecurityAudit() {
     const [loading, setLoading] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearchTerm = useDebounce(searchTerm, 350);
     const [severityFilter, setSeverityFilter] = useState('ALL');
     const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'severity' | 'action' | 'principal'>('newest');
     const [selectedLog, setSelectedLog] = useState<AuditRecord | null>(null);
@@ -76,7 +78,7 @@ export default function SecurityAudit() {
 
     const fetchAuditLogs = async () => {
         try {
-            const res = await superAdminService.getAuditLogs({ limit: 100 });
+            const res = await superAdminService.getAuditLogs({ limit: 50 });
             const list = Array.isArray(res) ? res : (res?.data || []);
             const enriched = list.map((item: any) => ({
                 ...item,
@@ -123,9 +125,9 @@ export default function SecurityAudit() {
 
     // Filter and Sort logs
     const filteredAndSortedLogs = useMemo(() => {
+        const search = debouncedSearchTerm.trim().toLowerCase();
         return auditLogs
             .filter((log) => {
-                const search = searchTerm.toLowerCase();
                 const actionMatch = (log.action || '').toLowerCase().includes(search);
                 const userMatch =
                     (log.user?.email || '').toLowerCase().includes(search) ||
@@ -133,7 +135,7 @@ export default function SecurityAudit() {
                     (log.user?.lastName || '').toLowerCase().includes(search);
                 const ipMatch = (log.ip || '').toLowerCase().includes(search);
 
-                const matchesSearch = !searchTerm || actionMatch || userMatch || ipMatch;
+                const matchesSearch = !search || actionMatch || userMatch || ipMatch;
                 const matchesSeverity = severityFilter === 'ALL' || log.severity === severityFilter;
 
                 return matchesSearch && matchesSeverity;
@@ -159,7 +161,7 @@ export default function SecurityAudit() {
                 }
                 return 0;
             });
-    }, [auditLogs, searchTerm, severityFilter, sortBy]);
+    }, [auditLogs, debouncedSearchTerm, severityFilter, sortBy]);
 
     const criticalCount = useMemo(() => {
         return auditLogs.filter((l) => l.severity === 'CRITICAL' || l.severity === 'HIGH').length;

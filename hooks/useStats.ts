@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { statsService, DashboardStats } from '@/services/stats.service';
 import { useAuthContext } from '@/contexts/AuthContext';
 
@@ -8,7 +8,7 @@ export function useStats() {
     const [error, setError] = useState<string | null>(null);
     const { user } = useAuthContext();
 
-    const fetchStats = async () => {
+    const fetchStats = useCallback(async () => {
         setLoading(true);
         setError(null);
         try {
@@ -19,13 +19,13 @@ export function useStats() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [user?.role]);
 
     useEffect(() => {
         if (user) {
             fetchStats();
         }
-    }, [user]);
+    }, [user, fetchStats]);
 
     return { stats, loading, error, refetch: fetchStats };
 }

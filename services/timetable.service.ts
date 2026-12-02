@@ -12,23 +12,32 @@ class TimetableService {
   }
 
   async getAll(params?: any) {
-    const response: any = await apiClient.get(API_ENDPOINTS.TIMETABLE, { params });
+    const safeLimit = Math.min(Number(params?.limit) || 50, 50);
+    const response: any = await apiClient.get(API_ENDPOINTS.TIMETABLE, {
+      params: { ...(params || {}), limit: safeLimit },
+    });
     return response?.data || response;
   }
 
   async getByClass(classId: string) {
-    const response: any = await apiClient.get(`${API_ENDPOINTS.TIMETABLE}/class/${classId}`);
-    return response?.data || response;
+    const response: any = await apiClient.get(`${API_ENDPOINTS.TIMETABLE}/class/${classId}`, {
+      params: { limit: 50 },
+    });
+    return response;
   }
 
   async getByTeacher(teacherId: string) {
-    const response: any = await apiClient.get(`${API_ENDPOINTS.TIMETABLE}/teacher/${teacherId}`);
-    return response?.data || response;
+    const response: any = await apiClient.get(`${API_ENDPOINTS.TIMETABLE}/teacher/${teacherId}`, {
+      params: { limit: 50 },
+    });
+    return response;
   }
 
   async getMyTimetable() {
-    const response: any = await apiClient.get(`${API_ENDPOINTS.TIMETABLE}/my-timetable`);
-    return response?.data || response;
+    const response: any = await apiClient.get(`${API_ENDPOINTS.TIMETABLE}/my-timetable`, {
+      params: { limit: 50 },
+    });
+    return response;
   }
 
   async update(id: string, data: any) {

@@ -1,10 +1,16 @@
-import React from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Head from 'next/head';
-import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { useStudent } from '@/hooks/useStudent';
+import { useDebounce } from '@/hooks/useDebounce';
+import { isImageMimeOrName } from '@/utils/image-optimizer';
+import { OptimizedImage } from '@/components/ui/OptimizedImage';
 import { studentsService } from '@/services/students.service';
+import { documentsService } from '@/services/documents.service';
+import { validateUploadFile } from '@/utils/validation';
+import { useConfirm } from '@/contexts/ConfirmContext';
+import { toast } from 'react-hot-toast';
 import Skeleton from '@/components/ui/Skeleton';
 import { Document } from '@/utils/types';
 import {
@@ -24,33 +30,92 @@ import {
 
 export default function StudentDocuments() {
   const router = useRouter();
+  const confirm = useConfirm();
   const { id } = router.query;
   const { student, loading: studentLoading } = useStudent(id);
 
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearchTerm = useDebounce(searchTerm, 350);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    const fetchDocs = async () => {
-      if (!id || typeof id !== 'string') return;
-      setLoading(true);
-      try {
-        const data = await studentsService.getDocuments(id);
-        setDocuments(data);
-      } catch (err: any) {
-        setError(err.message || 'Failed to retrieve archives.');
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchDocs();
+  const fetchDocs = useCallback(async () => {
+    if (!id || typeof id !== 'string') return;
+    setLoading(true);
+    try {
+      const data = await studentsService.getDocuments(id);
+      setDocuments(data);
+    } catch (err: any) {
+      setError(err.message || 'Failed to retrieve archives.');
+    } finally {
+      setLoading(false);
+    }
   }, [id]);
 
-  const filteredDocs = documents.filter(doc =>
-    doc.name.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  useEffect(() => {
+    fetchDocs();
+  }, [fetchDocs]);
+
+  const handleUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFile = e.target.files?.[0];
+    if (!selectedFile || !id || typeof id !== 'string') return;
+
+    const validationError = validateUploadFile(selectedFile);
+    if (validationError) {
+      setError(validationError);
+      toast.error(validationError);
+      e.target.value = '';
+      return;
+    }
+
+    setUploading(true);
+    setError(null);
+    const formData = new FormData();
+    try {
+      formData.append('file', selectedFile);
+      formData.append('studentId', id);
+      formData.append('type', 'STUDENT_DOCUMENT');
+      await documentsService.upload(formData);
+      toast.success('Document uploaded successfully!');
+      await fetchDocs();
+      e.target.value = '';
+    } catch (err: any) {
+      const message = err.message || 'File upload failed.';
+      setError(message);
+      toast.error(message);
+    } finally {
+      setUploading(false);
+    }
+  }, [id, fetchDocs]);
+
+  const handleDeleteDoc = useCallback(async (docId: string, docName?: string) => {
+    const confirmed = await confirm({
+      title: 'Kya aap sure hain?',
+      message: `Kya aap document${docName ? ` "${docName}"` : ''} ko delete karna chahte hain?`,
+      confirmLabel: 'Haan, Delete Karein',
+      cancelLabel: 'Cancel',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+    try {
+      await documentsService.delete(docId);
+      toast.success('Document delete ho gaya.');
+      await fetchDocs();
+    } catch (err: any) {
+      toast.error(err.message || 'Document delete karne mein dikkat aayi.');
+    }
+  }, [confirm, fetchDocs]);
+
+  const filteredDocs = useMemo(() => {
+    const q = debouncedSearchTerm.toLowerCase();
+    if (!q) return documents;
+    return documents.filter(doc =>
+      (doc.name || (doc as any).fileName || '').toLowerCase().includes(q)
+    );
+  }, [documents, debouncedSearchTerm]);
 
   if (studentLoading || loading) {
     return (
@@ -72,7 +137,7 @@ export default function StudentDocuments() {
   const name = `${student?.firstName} ${student?.lastName}`;
 
   return (
-    <AdminLayout title={`Archives: ${name}`}>
+    <>
       <Head>
         <title>Data Archives - {name} - EduCore</title>
       </Head>
@@ -88,9 +153,22 @@ export default function StudentDocuments() {
           <p className="text-slate-500 dark:text-slate-400 font-medium italic">Secure vault for verified entity documentation and digital assets.</p>
         </div>
         <div className="flex gap-4">
-          <button className="px-8 py-4 bg-primary text-white rounded-2xl font-black text-sm shadow-xl shadow-primary/20 hover:-translate-y-1 active:scale-95 transition-all flex items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+            onChange={handleUpload}
+            disabled={uploading}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => fileInputRef.current?.click()}
+            className="px-8 py-4 bg-primary text-white rounded-2xl font-black text-sm shadow-xl shadow-primary/20 hover:-translate-y-1 active:scale-95 transition-all flex items-center gap-2 disabled:opacity-50"
+          >
             <CloudUpload size={18} />
-            Upload Asset
+            {uploading ? 'Uploading...' : 'Upload Asset'}
           </button>
         </div>
       </div>
@@ -136,8 +214,20 @@ export default function StudentDocuments() {
             <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-bl from-primary/5 to-transparent rounded-bl-[4rem]"></div>
 
             <div className="flex items-start justify-between mb-6 relative z-10">
-              <div className="h-16 w-16 rounded-2xl bg-slate-50 dark:bg-slate-800 flex items-center justify-center text-primary group-hover:scale-110 transition-transform shadow-sm">
-                <FileIcon size={32} />
+              <div className="h-16 w-16 rounded-2xl bg-slate-50 dark:bg-slate-800 flex items-center justify-center text-primary group-hover:scale-110 transition-transform shadow-sm overflow-hidden">
+                {isImageMimeOrName(doc.name || (doc as any).fileName || (doc as any).fileType) ? (
+                  <OptimizedImage
+                    src={(doc as any).thumbnailUrl || (doc as any).s3Url || doc.url}
+                    alt={doc.name || (doc as any).fileName || 'Document'}
+                    thumbnail
+                    width={64}
+                    height={64}
+                    className="size-full object-cover"
+                    fallback={<FileIcon size={32} />}
+                  />
+                ) : (
+                  <FileIcon size={32} />
+                )}
               </div>
               <div className="flex gap-2">
                 <button className="h-10 w-10 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-400 hover:text-primary transition-colors flex items-center justify-center">
@@ -160,7 +250,12 @@ export default function StudentDocuments() {
                   Verified
                 </span>
               </div>
-              <button className="p-2 text-slate-300 hover:text-rose-500 transition-colors">
+              <button
+                type="button"
+                onClick={() => handleDeleteDoc(doc.id, doc.name)}
+                className="p-2 text-slate-300 hover:text-rose-500 transition-colors"
+                title="Delete document"
+              >
                 <Trash2 size={18} />
               </button>
             </div>
@@ -168,7 +263,18 @@ export default function StudentDocuments() {
         ))}
 
         {/* Upload Trigger Card */}
-        <div className="bg-slate-50 dark:bg-slate-800/10 rounded-[2.5rem] border-4 border-dashed border-slate-200 dark:border-slate-800 p-8 flex flex-col items-center justify-center text-center group cursor-pointer hover:bg-white dark:hover:bg-slate-900 hover:border-primary/30 transition-all min-h-[320px]">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => !uploading && fileInputRef.current?.click()}
+          onKeyDown={(e) => {
+            if ((e.key === 'Enter' || e.key === ' ') && !uploading) {
+              e.preventDefault();
+              fileInputRef.current?.click();
+            }
+          }}
+          className="bg-slate-50 dark:bg-slate-800/10 rounded-[2.5rem] border-4 border-dashed border-slate-200 dark:border-slate-800 p-8 flex flex-col items-center justify-center text-center group cursor-pointer hover:bg-white dark:hover:bg-slate-900 hover:border-primary/30 transition-all min-h-[320px]"
+        >
           <div className="size-20 rounded-2xl bg-white dark:bg-slate-800 text-primary flex items-center justify-center mb-6 shadow-xl shadow-primary/10 group-hover:scale-110 transition-transform">
             <Plus size={40} />
           </div>
@@ -186,7 +292,7 @@ export default function StudentDocuments() {
           <p className="text-slate-500 italic max-w-sm">No digital assets match your current search parameters within this entity's vault.</p>
         </div>
       )}
-    </AdminLayout>
+    </>
   );
 }
 

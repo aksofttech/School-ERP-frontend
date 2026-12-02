@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     Receipt,
     Search,
@@ -14,6 +15,8 @@ import {
 } from 'lucide-react';
 import { useFees } from '@/hooks/useFees';
 import Skeleton from '@/components/ui/Skeleton';
+import EmptyState from '@/components/ui/EmptyState';
+import ResponsiveDataView from '@/components/ui/ResponsiveTable';
 import Button from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import {
@@ -25,16 +28,21 @@ import {
 
 export default function FeePayments() {
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearch = useDebounce(searchTerm, 400);
     const { fees, loading, pagination, setParams, params } = useFees({
         page: 1,
         limit: 10,
-        search: searchTerm
+        search: ''
     });
 
-    const handleSearch = (e: React.FormEvent) => {
+    useEffect(() => {
+        setParams(prev => (prev.search === debouncedSearch ? prev : { ...prev, search: debouncedSearch, page: 1 }));
+    }, [debouncedSearch, setParams]);
+
+    const handleSearch = useCallback((e: React.FormEvent) => {
         e.preventDefault();
-        setParams({ ...params, search: searchTerm, page: 1 });
-    };
+        setParams(prev => ({ ...prev, search: searchTerm, page: 1 }));
+    }, [searchTerm, setParams]);
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500">
@@ -80,7 +88,30 @@ export default function FeePayments() {
                     </div>
                 </div>
 
-                <div className="overflow-x-auto">
+                <ResponsiveDataView
+                    items={fees}
+                    isLoading={loading}
+                    className="p-4 md:p-0"
+                    emptyTitle="Koi fee payment record nahi mila"
+                    renderMobileCard={(fee) => (
+                        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 shadow-sm">
+                            <div className="flex items-start justify-between gap-2">
+                                <div>
+                                    <p className="text-sm font-black text-slate-900 dark:text-white uppercase">{fee.feeType}</p>
+                                    <p className="text-[11px] font-mono text-slate-400">INV-{fee.id.substring(0, 8)} • Student: {fee.studentId}</p>
+                                </div>
+                                <Badge variant="outline" className="text-[9px] font-black uppercase">
+                                    {fee.status}
+                                </Badge>
+                            </div>
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                                <span className="text-base font-black text-slate-900 dark:text-white tabular-nums">
+                                    ₹{fee.amount.toLocaleString()}
+                                </span>
+                            </div>
+                        </div>
+                    )}
+                >
                     <table className="w-full border-collapse">
                         <thead>
                             <tr className="border-b border-slate-100 dark:border-slate-800">
@@ -104,16 +135,12 @@ export default function FeePayments() {
                                 ))
                             ) : fees.length === 0 ? (
                                 <tr>
-                                    <td colSpan={5} className="px-8 py-20 text-center">
-                                        <div className="flex flex-col items-center gap-4">
-                                            <div className="size-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center text-slate-400">
-                                                <Receipt size={32} />
-                                            </div>
-                                            <div>
-                                                <p className="text-xl font-black text-slate-900 dark:text-white uppercase tracking-widest">No Records Found</p>
-                                                <p className="text-sm font-medium text-slate-500 italic">Adjust your filters or query student-specific ledger.</p>
-                                            </div>
-                                        </div>
+                                    <td colSpan={5} className="px-8 py-8">
+                                        <EmptyState
+                                            variant="fees"
+                                            title="Koi fee payment record nahi mila"
+                                            message="Filters adjust karein ya naya fee invoice generate karein."
+                                        />
                                     </td>
                                 </tr>
                             ) : (
@@ -174,7 +201,7 @@ export default function FeePayments() {
                             )}
                         </tbody>
                     </table>
-                </div>
+                </ResponsiveDataView>
             </div>
         </div>
     );

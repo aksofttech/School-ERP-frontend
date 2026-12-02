@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/router';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     Plus,
     Search,
@@ -26,10 +27,12 @@ import { studentsService } from '@/services/students.service';
 import Button from '@/components/ui/Button';
 import Skeleton from '@/components/ui/Skeleton';
 import { Badge } from '@/components/ui/Badge';
+import { useConfirm } from '@/contexts/ConfirmContext';
 import { toast } from 'react-hot-toast';
 
 export default function TeacherExams() {
     const router = useRouter();
+    const confirm = useConfirm();
     const { classId: queryClassId } = router.query;
 
     // Data states
@@ -47,6 +50,7 @@ export default function TeacherExams() {
 
     // Filters for Step 2
     const [searchQuery, setSearchQuery] = useState('');
+    const debouncedSearchQuery = useDebounce(searchQuery, 350);
     const [selectedTypeFilter, setSelectedTypeFilter] = useState('ALL');
     const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -173,7 +177,14 @@ export default function TeacherExams() {
 
     const handleDeleteExam = async (id: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!confirm('Are you sure you want to delete this examination? All entered marks will also be removed.')) return;
+        const confirmed = await confirm({
+            title: 'Kya aap sure hain?',
+            message: 'Kya aap is exam ko delete karna chahte hain? Iske sabhi entered marks bhi remove ho jayenge.',
+            confirmLabel: 'Haan, Delete Karein',
+            cancelLabel: 'Cancel',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         setDeletingId(id);
         try {
             await examsService.deleteExam(id);
@@ -207,19 +218,21 @@ export default function TeacherExams() {
         });
     }, [exams, selectedClassId, selectedClass]);
 
-    // Filtered by search and format type
+    // Filtered by debounced search and format type
     const filteredClassExams = useMemo(() => {
+        const q = debouncedSearchQuery.toLowerCase();
         return classExams.filter(exam => {
             const matchesSearch =
-                exam.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                exam.type?.toLowerCase().includes(searchQuery.toLowerCase());
+                !q ||
+                exam.name?.toLowerCase().includes(q) ||
+                exam.type?.toLowerCase().includes(q);
 
             const matchesType =
                 selectedTypeFilter === 'ALL' || exam.type === selectedTypeFilter;
 
             return matchesSearch && matchesType;
         });
-    }, [classExams, searchQuery, selectedTypeFilter]);
+    }, [classExams, debouncedSearchQuery, selectedTypeFilter]);
 
     // Overall stats
     const gradedCount = useMemo(() => {

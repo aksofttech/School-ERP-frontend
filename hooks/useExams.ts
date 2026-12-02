@@ -41,7 +41,7 @@ export const useExams = (initialParams?: PaginationParams & { status?: string; s
         fetchExams();
     }, [fetchExams]);
 
-    const deleteExam = async (id: string) => {
+    const deleteExam = useCallback(async (id: string) => {
         try {
             await examsService.deleteExam(id);
             toast.success('Exam deleted.');
@@ -49,7 +49,7 @@ export const useExams = (initialParams?: PaginationParams & { status?: string; s
         } catch (err: any) {
             toast.error(err.message || 'Failed to delete exam');
         }
-    };
+    }, [fetchExams]);
 
     return {
         exams,

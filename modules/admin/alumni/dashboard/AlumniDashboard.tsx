@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
 
 // Mock Data
 const alumniData = [
@@ -15,12 +16,16 @@ const upcomingEvents = [
 
 export default function AlumniDashboard() {
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearch = useDebounce(searchTerm, 350);
     const [filter, setFilter] = useState('All');
 
-    const filteredAlumni = alumniData.filter(alumni =>
-        (filter === 'All' || alumni.status === filter) &&
-        (alumni.name.toLowerCase().includes(searchTerm.toLowerCase()) || alumni.company.toLowerCase().includes(searchTerm.toLowerCase()))
-    );
+    const filteredAlumni = useMemo(() => {
+        const q = debouncedSearch.toLowerCase();
+        return alumniData.filter(alumni =>
+            (filter === 'All' || alumni.status === filter) &&
+            (!q || alumni.name.toLowerCase().includes(q) || alumni.company.toLowerCase().includes(q))
+        );
+    }, [debouncedSearch, filter]);
 
     return (
         <div className="flex-1 overflow-y-auto p-6 md:p-8">

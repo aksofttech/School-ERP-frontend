@@ -35,13 +35,13 @@ export const useParents = (initialParams?: PaginationParams & { search?: string 
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [params]);
 
     useEffect(() => {
         fetchParents();
     }, [fetchParents]);
 
-    const deleteParent = async (id: string) => {
+    const deleteParent = useCallback(async (id: string) => {
         try {
             await parentsService.deleteParent(id);
             toast.success('Parent removed');
@@ -49,7 +49,7 @@ export const useParents = (initialParams?: PaginationParams & { search?: string 
         } catch (err: any) {
             toast.error(err.message || 'Failed to remove parent');
         }
-    };
+    }, [fetchParents]);
 
     return {
         parents,

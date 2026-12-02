@@ -2,6 +2,7 @@ import Image from 'next/image';
 import React, { ReactNode } from 'react';
 import { GraduationCap, CheckCircle, ShieldCheck, Zap, Globe } from 'lucide-react';
 import { APP_NAME } from '@/utils/constants';
+import { OptimizedImage } from '@/components/ui/OptimizedImage';
 
 interface AuthLayoutProps {
     children: ReactNode;
@@ -25,7 +26,7 @@ export default function AuthLayout({ children, title, subtitle }: AuthLayoutProp
                     {/* Background with Overlay */}
                     <div className="absolute inset-0 z-0">
                         <Image 
-                            src="/login-bg.png" 
+                            src="/login-bg.webp" 
                             className="w-full h-full object-cover"
                             alt="School Management"
                             fill
@@ -73,12 +74,13 @@ export default function AuthLayout({ children, title, subtitle }: AuthLayoutProp
                         <div className="flex -space-x-3 mb-4">
                             {[1, 2, 3, 4].map((i) => (
                                 <div key={i} className="w-10 h-10 relative">
-                                    <Image
-                                        className="rounded-full border-2 border-white/20 object-cover"
-                                        src={`https://i.pravatar.cc/100?img=${i + 10}`}
+                                    <OptimizedImage
+                                        className="w-10 h-10 rounded-full border-2 border-white/20 object-cover"
+                                        src={`https://i.pravatar.cc/80?img=${i + 10}`}
                                         alt="User"
-                                        fill
-                                        unoptimized
+                                        thumbnail
+                                        width={40}
+                                        height={40}
                                     />
                                 </div>
                             ))}

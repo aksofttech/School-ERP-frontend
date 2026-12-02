@@ -7,6 +7,8 @@ Create a `.env.local` file in the `frontend` directory with the following conten
 ```env
 # Backend API URL
 NEXT_PUBLIC_API_URL=http://localhost:3000
+NEXT_PUBLIC_WHATSAPP_SUPPORT=919829000001
+NEXT_PUBLIC_SENTRY_DSN=
 ```
 
 ## Instructions

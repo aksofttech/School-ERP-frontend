@@ -30,11 +30,16 @@ import { useAuth } from '@/hooks/useAuth';
 import { useParent } from '@/contexts/ParentContext';
 import { authService } from '@/services/auth.service';
 import Button from '@/components/ui/Button';
+import { useConfirm } from '@/contexts/ConfirmContext';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { toast } from 'react-hot-toast';
 
 export default function ParentSettings() {
+    const confirm = useConfirm();
     const { user, updateUser, logout } = useAuth();
     const { childrenList } = useParent();
+    const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+    const { allowNextNavigation } = useUnsavedChanges(hasUnsavedChanges);
 
     // Active Tab: 'profile' | 'notifications' | 'wards' | 'security'
     const [activeTab, setActiveTab] = useState<'profile' | 'notifications' | 'wards' | 'security'>('profile');
@@ -145,6 +150,7 @@ export default function ParentSettings() {
                 localStorage.setItem('parent_profile_custom', JSON.stringify(profileData));
             }
 
+            setHasUnsavedChanges(false);
             toast.success('Parent profile & contact details updated successfully!');
         } catch (error) {
             toast.error('Failed to update details. Please try again.');
@@ -163,6 +169,7 @@ export default function ParentSettings() {
             }
             setTimeout(() => {
                 setSavingNotifications(false);
+                setHasUnsavedChanges(false);
                 toast.success('Alert preferences saved! You will receive updates as configured.');
             }, 400);
         } catch (error) {
@@ -254,7 +261,11 @@ export default function ParentSettings() {
     ];
 
     return (
-        <div className="space-y-6 max-w-6xl mx-auto">
+        <div
+            onInputCapture={() => setHasUnsavedChanges(true)}
+            onChangeCapture={() => setHasUnsavedChanges(true)}
+            className="space-y-6 max-w-6xl mx-auto"
+        >
             {/* Header Banner */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 rounded-3xl shadow-sm">
                 <div>
@@ -1069,8 +1080,16 @@ export default function ParentSettings() {
                                 </p>
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        if (window.confirm('Are you sure you want to log out from the Parent Portal?')) {
+                                    onClick={async () => {
+                                        const confirmed = await confirm({
+                                            title: 'Kya aap sure hain?',
+                                            message: 'Kya aap Parent Portal se log out karna chahte hain?',
+                                            confirmLabel: 'Haan, Log Out Karein',
+                                            cancelLabel: 'Cancel',
+                                            variant: 'warning',
+                                        });
+                                        if (confirmed) {
+                                            allowNextNavigation();
                                             logout();
                                         }
                                     }}

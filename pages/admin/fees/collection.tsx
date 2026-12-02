@@ -1,6 +1,10 @@
 import AdminLayout from '@/components/layouts/AdminLayout';
-import FeeCollection from '@/modules/admin/fees/collection/FeeCollection';
+import dynamic from 'next/dynamic';
+import { PageLoadingFallback } from '@/components/ui/PageLoadingFallback';
 
+const FeeCollection = dynamic(() => import('@/modules/admin/fees/collection/FeeCollection'), {
+  loading: () => <PageLoadingFallback />,
+});
 export default function FeeCollectionPage() {
     return (
         <AdminLayout>

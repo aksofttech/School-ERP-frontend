@@ -8,6 +8,7 @@ import AdminLayout from '@/components/layouts/AdminLayout';
 import { useTeacher } from '@/hooks/useTeacher';
 import { teachersService } from '@/services/teachers.service';
 import { teacherSchema, TeacherSchema } from '@/utils/validation';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import Skeleton from '@/components/ui/Skeleton';
 import {
     User,
@@ -42,10 +43,14 @@ export default function EditTeacher() {
         register,
         handleSubmit,
         reset,
-        formState: { errors },
+        formState: { errors, isDirty },
     } = useForm<TeacherSchema>({
         resolver: zodResolver(teacherSchema),
+        mode: 'onChange',
+        reValidateMode: 'onChange',
     });
+
+    useUnsavedChanges(isDirty);
 
     useEffect(() => {
         if (teacher) {
@@ -70,6 +75,7 @@ export default function EditTeacher() {
         setStatus(null);
         try {
             await teachersService.update(id, data);
+            reset(data);
             setStatus({ type: 'success', message: 'Faculty record successfully synchronized with the central repository.' });
             refetch();
             setTimeout(() => setStatus(null), 5000);

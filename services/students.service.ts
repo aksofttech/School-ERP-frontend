@@ -17,6 +17,37 @@ class StudentsService {
       Object.entries(params).filter(([_, v]) => v !== '' && v !== null && v !== undefined)
     ) : undefined;
 
+    const requestedLimit = Number(params?.limit || 10);
+    if (requestedLimit > 50) {
+      // Backend caps every page request at 50 items; aggregate 50-item pages for virtual scroll views
+      const maxChunks = Math.ceil(requestedLimit / 50);
+      const basePage = Number(params?.page || 1);
+      let aggregated: any[] = [];
+      let total = 0;
+
+      for (let i = 0; i < maxChunks; i++) {
+        const chunkPage = (basePage - 1) * maxChunks + i + 1;
+        const response = await apiClient.get<any>(API_ENDPOINTS.STUDENTS, {
+          params: { ...cleanedParams, page: chunkPage, limit: 50 },
+        });
+        const chunkData = response.data || [];
+        total = response.meta?.total ?? total;
+        aggregated = aggregated.concat(chunkData);
+        if (chunkData.length < 50 || aggregated.length >= requestedLimit || (total > 0 && aggregated.length >= total)) {
+          break;
+        }
+      }
+
+      const sliced = aggregated.slice(0, requestedLimit);
+      return {
+        data: mapArray(mapStudent)(sliced),
+        total: total || sliced.length,
+        page: basePage,
+        limit: requestedLimit,
+        totalPages: total ? Math.ceil(total / requestedLimit) : 1,
+      };
+    }
+
     const response = await apiClient.get<any>(API_ENDPOINTS.STUDENTS, { params: cleanedParams });
 
     // response is directly the body { data: [], meta: { total: ... } }
@@ -45,15 +76,25 @@ class StudentsService {
    * Get students by class ID
    */
   async getByClass(classId: string): Promise<Student[]> {
-    const response = await apiClient.get(`${API_ENDPOINTS.STUDENTS}/class/${classId}`);
-    const data = (response as any)?.data || response;
-    if (data && Array.isArray(data.students)) {
-      return data.students;
+    const first = await apiClient.get<any>(`${API_ENDPOINTS.STUDENTS}/class/${classId}`, {
+      params: { page: 1, limit: 50 },
+    });
+    const payload = (first as any)?.data && !Array.isArray((first as any).data) ? (first as any).data : first;
+    const extract = (res: any) => {
+      if (res && Array.isArray(res.students)) return res.students;
+      if (Array.isArray(res)) return res;
+      return (res?.data || []) as Student[];
+    };
+    const items: Student[] = [...extract(payload)];
+    const totalPages = (first as any)?.meta?.totalPages || (payload as any)?.meta?.totalPages || 1;
+    for (let page = 2; page <= totalPages; page++) {
+      const next = await apiClient.get<any>(`${API_ENDPOINTS.STUDENTS}/class/${classId}`, {
+        params: { page, limit: 50 },
+      });
+      const nextPayload = (next as any)?.data && !Array.isArray((next as any).data) ? (next as any).data : next;
+      items.push(...extract(nextPayload));
     }
-    if (Array.isArray(data)) {
-      return data;
-    }
-    return (data?.data || []) as Student[];
+    return items;
   }
 
   /**
@@ -84,8 +125,10 @@ class StudentsService {
    * Get student documents
    */
   async getDocuments(studentId: string): Promise<Document[]> {
-    const response = await apiClient.get(`${API_ENDPOINTS.STUDENTS}/${studentId}/documents`);
-    return response.data || [];
+    const response: any = await apiClient.get(`${API_ENDPOINTS.STUDENTS}/${studentId}/documents`, {
+      params: { page: 1, limit: 50 },
+    });
+    return Array.isArray(response) ? response : (Array.isArray(response?.data) ? response.data : []);
   }
 
   /**

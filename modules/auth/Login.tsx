@@ -22,8 +22,8 @@ import {
 import { toast } from 'react-hot-toast';
 
 const loginSchema = z.object({
-    email: z.string().email('Invalid Email ID format'),
-    password: z.string().min(6, 'Password must be at least 6 characters'),
+    email: z.string().trim().email('Sahi email address daalein (e.g. name@school.edu)'),
+    password: z.string().min(6, 'Password kam se kam 6 characters ka hona chahiye'),
     rememberMe: z.boolean().optional(),
 });
 
@@ -39,6 +39,8 @@ export default function Login() {
 
     const { register, handleSubmit, formState: { errors } } = useForm<LoginFormValues>({
         resolver: zodResolver(loginSchema),
+        mode: 'onChange',
+        reValidateMode: 'onChange',
         defaultValues: {
             email: '',
             password: '',

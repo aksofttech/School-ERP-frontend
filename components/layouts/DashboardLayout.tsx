@@ -1,9 +1,14 @@
-import React, { ReactNode, useState, useEffect } from 'react';
+import React, { ReactNode, useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
 import { useAuth } from '@/hooks/useAuth';
+import { useDebounce } from '@/hooks/useDebounce';
 import { APP_NAME } from '@/utils/constants';
 import { getDashboardRoute } from '@/utils/role-config';
+import Breadcrumbs from '@/components/ui/Breadcrumbs';
+import OnboardingTour, { TOUR_REPLAY_EVENT } from '@/components/ui/OnboardingTour';
+import Tooltip from '@/components/ui/Tooltip';
 import { 
     Menu, 
     X, 
@@ -17,7 +22,14 @@ import {
     Settings, 
     User 
 } from 'lucide-react';
-import { NotificationBell } from '@/components/ui/NotificationBell';
+
+const NotificationBell = dynamic(
+    () => import('@/components/ui/NotificationBell').then((mod) => mod.NotificationBell),
+    {
+        ssr: false,
+        loading: () => <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" />,
+    }
+);
 
 export interface NavItem {
     label: string;
@@ -40,6 +52,8 @@ interface DashboardLayoutProps {
 export default function DashboardLayout({ children, sections, role, headerExtra }: DashboardLayoutProps) {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [isDarkMode, setIsDarkMode] = useState(false);
+    const [globalSearch, setGlobalSearch] = useState('');
+    const debouncedGlobalSearch = useDebounce(globalSearch, 400);
     const { user, logout } = useAuth();
     const router = useRouter();
 
@@ -49,20 +63,34 @@ export default function DashboardLayout({ children, sections, role, headerExtra 
         }
     }, []);
 
-    const toggleDarkMode = () => {
+    const toggleDarkMode = useCallback(() => {
         document.documentElement.classList.toggle('dark');
-        setIsDarkMode(!isDarkMode);
-    };
+        setIsDarkMode((prev) => !prev);
+    }, []);
 
-    const isActive = (href: string) => router.pathname.startsWith(href);
+    const isActive = useCallback((href: string) => router.pathname.startsWith(href), [router.pathname]);
 
-    const getProfileRoute = () => {
+    const profileRoute = useMemo(() => {
         if (user?.role === 'SUPER_ADMIN') return '/super-admin/settings';
         if (user?.role === 'SCHOOL_ADMIN') return '/admin/settings';
         if (user?.role === 'TEACHER') return '/teacher/settings';
         if (user?.role === 'PARENT') return '/parent/settings';
         return '/profile';
-    };
+    }, [user?.role]);
+
+    const quickNavMatches = useMemo(() => {
+        const q = debouncedGlobalSearch.trim().toLowerCase();
+        if (!q) return [];
+        return sections
+            .flatMap((s) => s.items)
+            .filter((item) => item.label.toLowerCase().includes(q))
+            .slice(0, 5);
+    }, [sections, debouncedGlobalSearch]);
+
+    const mobileNavItems = useMemo(
+        () => (sections || []).filter(Boolean).flatMap((s) => (s.items || []).filter(Boolean)).slice(0, 5),
+        [sections]
+    );
 
     return (
         <div className="h-screen w-full bg-background-light dark:bg-background-dark text-slate-800 dark:text-slate-200 font-sans flex overflow-hidden transition-colors duration-200">
@@ -127,7 +155,7 @@ export default function DashboardLayout({ children, sections, role, headerExtra 
                 {/* Sidebar Footer - User Profile */}
                 <div className="p-3 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 shrink-0">
                     <Link
-                        href={getProfileRoute()}
+                        href={profileRoute}
                         className="flex items-center gap-3 p-1.5 rounded-xl hover:bg-slate-200/50 dark:hover:bg-slate-800/60 transition-all group"
                         title="Profile & Settings"
                     >
@@ -148,43 +176,83 @@ export default function DashboardLayout({ children, sections, role, headerExtra 
                 <header className="h-16 shrink-0 flex items-center justify-between px-4 lg:px-8 bg-white/80 dark:bg-surface-dark/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-700 z-30 shadow-sm">
                     <div className="flex items-center gap-4 flex-1">
                         <button
-                            className="lg:hidden p-2 text-slate-500 hover:text-primary transition-colors"
+                            type="button"
+                            aria-label="Open navigation menu"
+                            className="lg:hidden inline-flex min-w-[44px] min-h-[44px] items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-primary dark:hover:bg-slate-800 transition-colors"
                             onClick={() => setIsSidebarOpen(true)}
                         >
                             <Menu size={24} />
                         </button>
 
-                        {/* Search Bar */}
-                        <div className="hidden md:flex items-center gap-2 bg-slate-100 dark:bg-slate-800/50 rounded-xl px-4 py-2 w-full max-w-md border border-transparent focus-within:border-primary/30 transition-all">
+                        {/* Search Bar (Debounced 400ms quick navigation) */}
+                        <div className="hidden md:flex relative items-center gap-2 bg-slate-100 dark:bg-slate-800/50 rounded-xl px-4 py-2 w-full max-w-md border border-transparent focus-within:border-primary/30 transition-all">
                             <Search size={18} className="text-slate-400" />
                             <input
                                 type="text"
+                                value={globalSearch}
+                                onChange={(e) => setGlobalSearch(e.target.value)}
                                 placeholder="Search students, staff or more..."
                                 className="bg-transparent border-none outline-none text-sm w-full placeholder:text-slate-400"
                             />
+                            {quickNavMatches.length > 0 && (
+                                <div className="absolute left-0 right-0 top-full mt-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-1.5 z-50">
+                                    {quickNavMatches.map((item) => {
+                                        const Icon = item.icon;
+                                        return (
+                                            <Link
+                                                key={item.href}
+                                                href={item.href}
+                                                onClick={() => setGlobalSearch('')}
+                                                className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-primary/10 hover:text-primary transition-colors"
+                                            >
+                                                <Icon size={14} />
+                                                <span>{item.label}</span>
+                                            </Link>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
                     </div>
 
                     <div className="flex items-center gap-2 lg:gap-4 ml-4">
                         {headerExtra && <div className="hidden sm:block">{headerExtra}</div>}
 
-                        <button
-                            onClick={toggleDarkMode}
-                            className="p-2 text-slate-500 hover:text-primary hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all"
-                        >
-                            {isDarkMode ? <Sun size={20} /> : <Moon size={20} />}
-                        </button>
+                        <Tooltip content={isDarkMode ? 'Light mode switch karein' : 'Dark mode switch karein'} position="bottom">
+                            <button
+                                type="button"
+                                aria-label="Toggle color theme"
+                                onClick={toggleDarkMode}
+                                className="inline-flex min-w-[44px] min-h-[44px] items-center justify-center text-slate-500 hover:text-primary hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all"
+                            >
+                                {isDarkMode ? <Sun size={20} /> : <Moon size={20} />}
+                            </button>
+                        </Tooltip>
 
                         <NotificationBell />
 
-                        <button className="hidden sm:flex p-2 text-slate-500 hover:text-primary hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all">
-                            <HelpCircle size={20} />
+                        <Tooltip content="Help Center, FAQs aur Guided Tour" position="bottom">
+                            <Link
+                                href="/help"
+                                aria-label="Open Help Center"
+                                className="inline-flex min-w-[44px] min-h-[44px] items-center justify-center text-slate-500 hover:text-primary hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all"
+                            >
+                                <HelpCircle size={20} />
+                            </Link>
+                        </Tooltip>
+
+                        <button
+                            type="button"
+                            onClick={() => window.dispatchEvent(new CustomEvent(TOUR_REPLAY_EVENT))}
+                            className="hidden md:inline-flex min-h-[36px] items-center rounded-xl border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:border-primary/40 hover:text-primary dark:border-slate-700 dark:text-slate-300 transition-colors"
+                        >
+                            Quick Tour
                         </button>
 
                         <div className="h-8 w-px bg-slate-200 dark:bg-slate-700 mx-1 hidden sm:block" />
 
                         <Link
-                            href={getProfileRoute()}
+                            href={profileRoute}
                             className="flex items-center gap-2.5 p-1.5 pr-3 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all border border-transparent hover:border-slate-200 dark:hover:border-slate-700 group cursor-pointer"
                             title="Profile & Settings"
                         >
@@ -201,30 +269,31 @@ export default function DashboardLayout({ children, sections, role, headerExtra 
 
                 {/* Page Content */}
                 <main className="flex-1 overflow-y-auto p-4 lg:p-8 custom-scrollbar pb-24 lg:pb-8">
-                    <div className="max-w-7xl mx-auto space-y-8">
+                    <div className="max-w-7xl mx-auto space-y-6">
+                        <Breadcrumbs />
                         {children}
                     </div>
                 </main>
 
-                {/* Mobile Bottom Navigation (Visible for Parent role on small screens) */}
-                <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/80 dark:bg-surface-dark/80 backdrop-blur-lg border-t border-slate-200 dark:border-slate-800 px-6 py-3 z-50 flex items-center justify-between shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
-                    {(sections || []).filter(Boolean).map(section => 
-                        (section.items || []).filter(Boolean).map(item => {
-                            const active = isActive(item.href);
-                            const Icon = item.icon || UserCircle;
-                            return (
-                                <Link 
-                                    key={item.href} 
-                                    href={item.href} 
-                                    className={`flex flex-col items-center gap-1 transition-all ${active ? 'text-primary' : 'text-slate-400'}`}
-                                >
-                                    <Icon size={20} className={active ? 'animate-bounce-short' : ''} />
-                                    <span className="text-[10px] font-black uppercase tracking-tighter">{item.label || 'Menu'}</span>
-                                </Link>
-                            );
-                        })
-                    ).flat().slice(0, 5)}
+                {/* Mobile Bottom Navigation */}
+                <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/90 dark:bg-surface-dark/90 backdrop-blur-lg border-t border-slate-200 dark:border-slate-800 px-3 py-1.5 z-50 flex items-center justify-around shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
+                    {mobileNavItems.map(item => {
+                        const active = isActive(item.href);
+                        const Icon = item.icon || UserCircle;
+                        return (
+                            <Link 
+                                key={item.href} 
+                                href={item.href} 
+                                className={`flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-2 py-1 rounded-xl gap-0.5 transition-all ${active ? 'text-primary' : 'text-slate-400'}`}
+                            >
+                                <Icon size={20} className={active ? 'animate-bounce-short' : ''} />
+                                <span className="text-[10px] font-black uppercase tracking-tighter">{item.label || 'Menu'}</span>
+                            </Link>
+                        );
+                    })}
                 </nav>
+
+                <OnboardingTour role={role} userName={user?.firstName} />
             </div>
         </div>
     );

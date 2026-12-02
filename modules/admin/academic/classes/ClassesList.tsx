@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
   Users,
   Plus,
@@ -30,6 +31,7 @@ import { useClasses } from '@/hooks/useClasses';
 import { classesService } from '@/services/classes.service';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import Skeleton from '@/components/ui/Skeleton';
+import ResponsiveDataView from '@/components/ui/ResponsiveTable';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -104,6 +106,7 @@ export default function ClassesList() {
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [registering, setRegistering] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearchTerm = useDebounce(searchTerm, 350);
   const [selectedClass, setSelectedClass] = useState<any | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
 
@@ -140,25 +143,33 @@ export default function ClassesList() {
   };
 
   // Sort classes in natural pedagogical order (Nursery -> 12th)
-  const sortedClasses = [...classes].sort((a, b) => getGradeWeight(a.name) - getGradeWeight(b.name));
+  const sortedClasses = useMemo(
+    () => [...classes].sort((a, b) => getGradeWeight(a.name) - getGradeWeight(b.name)),
+    [classes]
+  );
 
-  // Filter by search & level
-  const filteredClasses = sortedClasses.filter((c) => {
-    const matchesSearch = c.name.toLowerCase().includes(searchTerm.toLowerCase());
-    if (!matchesSearch) return false;
+  // Filter by debounced search & level
+  const filteredClasses = useMemo(() => {
+    const q = debouncedSearchTerm.toLowerCase();
+    return sortedClasses.filter((c) => {
+      const matchesSearch = !q || c.name.toLowerCase().includes(q);
+      if (!matchesSearch) return false;
 
-    if (filterLevel === 'all') return true;
-    const cat = getClassCategory(c.name);
-    if (filterLevel === 'primary') return cat.level === 'kindergarten' || cat.level === 'primary';
-    if (filterLevel === 'middle') return cat.level === 'middle';
-    if (filterLevel === 'secondary') return cat.level === 'secondary';
-    return true;
-  });
+      if (filterLevel === 'all') return true;
+      const cat = getClassCategory(c.name);
+      if (filterLevel === 'primary') return cat.level === 'kindergarten' || cat.level === 'primary';
+      if (filterLevel === 'middle') return cat.level === 'middle';
+      if (filterLevel === 'secondary') return cat.level === 'secondary';
+      return true;
+    });
+  }, [sortedClasses, debouncedSearchTerm, filterLevel]);
 
   // Real aggregate statistics
-  const totalClassesCount = classes.length;
-  const totalStudentsCount = classes.reduce((sum, c) => sum + (c._count?.students || 0), 0);
-  const totalSectionsCount = classes.reduce((sum, c) => sum + (c.sections?.length || c._count?.sections || 1), 0);
+  const { totalClassesCount, totalStudentsCount, totalSectionsCount } = useMemo(() => ({
+    totalClassesCount: classes.length,
+    totalStudentsCount: classes.reduce((sum, c) => sum + (c._count?.students || 0), 0),
+    totalSectionsCount: classes.reduce((sum, c) => sum + (c.sections?.length || c._count?.sections || 1), 0),
+  }), [classes]);
 
   return (
     <>
@@ -524,8 +535,39 @@ export default function ClassesList() {
                 )}
               </div>
             ) : (
-              /* Table View of Classes */
-              <div className="overflow-x-auto">
+              /* Table View of Classes (Mobile Cards + Tablet Sticky) */
+              <ResponsiveDataView
+                items={filteredClasses}
+                className="p-3 md:p-0"
+                emptyTitle="Koi class nahi mili"
+                renderMobileCard={(cls: any) => {
+                  const category = getClassCategory(cls.name);
+                  const studentCount = cls._count?.students || 0;
+                  const sections = cls.sections || [];
+                  return (
+                    <div
+                      onClick={() => handleOpenClassDetails(cls)}
+                      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 shadow-sm cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 font-bold text-sm text-slate-900 dark:text-white">
+                          <Building size={16} className="text-primary" />
+                          <span>{cls.name}</span>
+                        </div>
+                        <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full border ${category.badgeClass}`}>
+                          {category.label}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <span className="text-slate-500">
+                          Sections: <strong className="text-slate-800 dark:text-slate-200">{sections.length > 0 ? sections.map((s: any) => s.name).join(', ') : 'A'}</strong>
+                        </span>
+                        <span className="font-bold text-primary">{studentCount} Students →</span>
+                      </div>
+                    </div>
+                  );
+                }}
+              >
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 uppercase tracking-wider text-[10px] font-black">
@@ -592,7 +634,7 @@ export default function ClassesList() {
                     })}
                   </tbody>
                 </table>
-              </div>
+              </ResponsiveDataView>
             )}
           </div>
 

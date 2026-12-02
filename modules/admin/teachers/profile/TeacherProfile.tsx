@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/router';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { useTeacher } from '@/hooks/useTeacher';
+import { useSetNavigation } from '@/contexts/NavigationContext';
 import Skeleton from '@/components/ui/Skeleton';
 import {
     Fingerprint,
@@ -36,6 +37,22 @@ export default function TeacherProfile() {
     const { id } = router.query;
     const { teacher, loading, error, refetch } = useTeacher(id);
     const [activeTab, setActiveTab] = useState('identity');
+
+    useSetNavigation(
+        teacher ? {
+            breadcrumbs: [
+                { label: 'Home', href: '/admin/dashboard' },
+                { label: 'Teachers', href: '/admin/teachers' },
+                ...(teacher.department ? [{ label: teacher.department, href: '/admin/teachers' }] : []),
+                { label: `${teacher.firstName || ''} ${teacher.lastName || ''}`.trim() || 'Faculty Profile' },
+            ],
+            quickActions: [
+                { label: 'Edit Profile', href: `/admin/teachers/edit/${teacher.id}`, variant: 'primary' },
+                { label: 'All Teachers', href: '/admin/teachers', variant: 'secondary' },
+            ],
+        } : {},
+        [teacher]
+    );
 
     if (loading) {
         return (

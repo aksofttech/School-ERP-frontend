@@ -7,7 +7,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { useStudent } from '@/hooks/useStudent';
 import { useClasses } from '@/hooks/useClasses';
-import { studentSchema, StudentSchema } from '@/utils/validation';
+import { studentSchema, StudentSchema, validateStudentDatesRealtime } from '@/utils/validation';
+import { toast } from 'react-hot-toast';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { studentsService } from '@/services/students.service';
 import Skeleton from '@/components/ui/Skeleton';
 import {
@@ -47,10 +49,14 @@ export default function EditStudent() {
     reset,
     setValue,
     watch,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<StudentSchema>({
     resolver: zodResolver(studentSchema),
+    mode: 'onChange',
+    reValidateMode: 'onChange',
   });
+
+  const { allowNextNavigation } = useUnsavedChanges(isDirty);
 
   useEffect(() => {
     if (student) {
@@ -71,6 +77,13 @@ export default function EditStudent() {
 
   const onCommit = async (data: StudentSchema) => {
     if (!id || typeof id !== 'string') return;
+    const { dobError } = validateStudentDatesRealtime(data.dob);
+    if (dobError) {
+      setActiveTab('personal');
+      setSubmitError(dobError);
+      toast.error(dobError);
+      return;
+    }
 
     setIsSubmitting(true);
     setSubmitError(null);
@@ -78,6 +91,8 @@ export default function EditStudent() {
 
     try {
       await studentsService.update(id, data);
+      allowNextNavigation();
+      reset(data);
       setSubmitSuccess(true);
       setTimeout(() => {
         router.push('/admin/students');

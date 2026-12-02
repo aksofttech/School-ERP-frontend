@@ -1,4 +1,12 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import dynamic from 'next/dynamic';
+import { useDebounce } from '@/hooks/useDebounce';
+import type { VirtualizedListProps } from '@/components/ui/VirtualizedTable';
+
+const VirtualizedList = dynamic(
+    () => import('@/components/ui/VirtualizedTable').then((m) => m.VirtualizedList),
+    { ssr: false }
+) as React.ComponentType<VirtualizedListProps<any>>;
 import {
     Users,
     Search,
@@ -25,6 +33,12 @@ import { studentsService } from '@/services/students.service';
 import Button from '@/components/ui/Button';
 import Skeleton from '@/components/ui/Skeleton';
 import { Badge } from '@/components/ui/Badge';
+import ResponsiveDataView from '@/components/ui/ResponsiveTable';
+import DraftStatusBanner from '@/components/ui/DraftStatusBanner';
+import { InfoTooltip } from '@/components/ui/Tooltip';
+import { useAutoSaveDraft } from '@/hooks/useAutoSaveDraft';
+import { useOfflineQueue } from '@/contexts/OfflineQueueContext';
+import { isOfflineOrNetworkError } from '@/utils/offline-queue';
 import { toast } from 'react-hot-toast';
 
 export default function TeacherAttendance() {
@@ -52,7 +66,50 @@ export default function TeacherAttendance() {
     const [students, setStudents] = useState<any[]>([]);
     const [loadingStudents, setLoadingStudents] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [pendingOfflineSync, setPendingOfflineSync] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const debouncedSearchQuery = useDebounce(searchQuery, 350);
+
+    const { isOnline, enqueueMutation } = useOfflineQueue();
+
+    const attendanceDraftSnapshot = useMemo(() => {
+        const map: Record<string, string> = {};
+        students.forEach((s) => {
+            if (s?.id && s?.status) map[s.id] = s.status;
+        });
+        return map;
+    }, [students]);
+
+    const {
+        hasSavedDraft,
+        draftSavedAt,
+        lastSavedAt,
+        consumeDraft,
+        clearDraft,
+    } = useAutoSaveDraft<Record<string, string>>({
+        draftKey: `teacher-attendance:${selectedClassId || 'none'}:${selectedSectionId || 'all'}:${date}`,
+        data: attendanceDraftSnapshot,
+        enabled: step === 2 && Boolean(selectedClassId) && students.length > 0,
+        intervalMs: 5000,
+        isEmpty: (map) => Object.keys(map).length === 0,
+    });
+
+    useEffect(() => {
+        const onSynced = () => setPendingOfflineSync(false);
+        if (typeof window !== 'undefined') {
+            window.addEventListener('erp:offline-synced', onSynced);
+            return () => window.removeEventListener('erp:offline-synced', onSynced);
+        }
+    }, []);
+
+    const handleRestoreDraft = () => {
+        const draft = consumeDraft();
+        if (!draft) return;
+        setStudents((prev) =>
+            prev.map((s) => (draft[s.id] ? { ...s, status: draft[s.id] } : s)),
+        );
+        toast.success('Attendance draft restore kar diya gaya!');
+    };
 
     // Fetch classes on mount
     useEffect(() => {
@@ -130,7 +187,7 @@ export default function TeacherAttendance() {
         try {
             const [studentsResponse, attendanceResponse] = await Promise.all([
                 studentsService.getByClass(targetClassId),
-                attendanceService.getStudentAttendance({ classId: targetClassId, date, limit: 100 })
+                attendanceService.getStudentAttendance({ classId: targetClassId, date, limit: 50 })
             ]);
 
             // Handle backend response shape: { class, students: [...] } or direct array
@@ -209,34 +266,139 @@ export default function TeacherAttendance() {
         loadAttendanceRegister();
     };
 
-    // Individual student status toggle
+    // Optimistic individual student status toggle -> UI updates instantly; offline drops go to queue
     const handleStatusChange = (id: string, status: 'PRESENT' | 'ABSENT' | 'LATE') => {
-        setStudents(prev => prev.map(s => s.id === id ? { ...s, status } : s));
+        const previousStudents = students;
+        const nextStudents = students.map(s => s.id === id ? { ...s, status } : s);
+        setStudents(nextStudents);
+        if (!selectedClassId) return;
+
+        const payload = {
+            classId: selectedClassId,
+            date,
+            students: [{ studentId: id, status }],
+        };
+
+        if (!isOnline) {
+            setPendingOfflineSync(true);
+            enqueueMutation(
+                'ATTENDANCE_BULK',
+                `${currentClass?.name || 'Class'} Attendance (${date})`,
+                {
+                    classId: selectedClassId,
+                    date,
+                    students: nextStudents.map(s => ({ studentId: s.id, status: s.status })),
+                },
+                { deduplicateKey: `att:${selectedClassId}:${date}` },
+            );
+            return;
+        }
+
+        attendanceService.markBulkAttendance(payload).catch((error: any) => {
+            if (isOfflineOrNetworkError(error)) {
+                setPendingOfflineSync(true);
+                enqueueMutation(
+                    'ATTENDANCE_BULK',
+                    `${currentClass?.name || 'Class'} Attendance (${date})`,
+                    {
+                        classId: selectedClassId,
+                        date,
+                        students: nextStudents.map(s => ({ studentId: s.id, status: s.status })),
+                    },
+                    { deduplicateKey: `att:${selectedClassId}:${date}` },
+                );
+                return;
+            }
+            setStudents(previousStudents);
+            toast.error(error?.message || 'Attendance sync fail ho gayi. Status revert kar diya gaya.');
+        });
     };
 
-    // Batch Actions
+    // Optimistic Batch Actions -> UI updates immediately; offline drops go to queue
     const handleMarkAll = (status: 'PRESENT' | 'ABSENT') => {
-        setStudents(prev => prev.map(s => ({ ...s, status })));
-        toast.success(`Marked all students as ${status.toLowerCase()}`);
+        if (students.length === 0 || !selectedClassId) return;
+        const previousStudents = students;
+        const nextStudents = students.map(s => ({ ...s, status }));
+        setStudents(nextStudents);
+
+        const payload = {
+            classId: selectedClassId,
+            date,
+            students: nextStudents.map(s => ({ studentId: s.id, status: s.status })),
+        };
+
+        if (!isOnline) {
+            setPendingOfflineSync(true);
+            enqueueMutation(
+                'ATTENDANCE_BULK',
+                `${currentClass?.name || 'Class'} Bulk ${status} (${date})`,
+                payload,
+                { deduplicateKey: `att:${selectedClassId}:${date}` },
+            );
+            return;
+        }
+
+        toast.success(`Sabhi students ko ${status.toLowerCase()} mark kiya gaya.`);
+        attendanceService.markBulkAttendance(payload).catch((error: any) => {
+            if (isOfflineOrNetworkError(error)) {
+                setPendingOfflineSync(true);
+                enqueueMutation(
+                    'ATTENDANCE_BULK',
+                    `${currentClass?.name || 'Class'} Bulk ${status} (${date})`,
+                    payload,
+                    { deduplicateKey: `att:${selectedClassId}:${date}` },
+                );
+                return;
+            }
+            setStudents(previousStudents);
+            toast.error(error?.message || 'Bulk attendance sync fail ho gayi. Changes revert kar diye gaye.');
+        });
     };
 
-    // Save attendance to database
+    // Save attendance to database (with offline queue support)
     const handleSaveAttendance = async () => {
         if (!selectedClassId || students.length === 0) return;
 
+        const payload = {
+            classId: selectedClassId,
+            date,
+            students: students.map(s => ({
+                studentId: s.id,
+                status: s.status
+            }))
+        };
+
+        if (!isOnline) {
+            setPendingOfflineSync(true);
+            enqueueMutation(
+                'ATTENDANCE_BULK',
+                `${currentClass?.name || 'Class'} Attendance (${students.length} students)`,
+                payload,
+                { deduplicateKey: `att:${selectedClassId}:${date}` },
+            );
+            clearDraft();
+            return;
+        }
+
         setSaving(true);
         try {
-            await attendanceService.markBulkAttendance({
-                classId: selectedClassId,
-                date,
-                students: students.map(s => ({
-                    studentId: s.id,
-                    status: s.status
-                }))
-            });
+            await attendanceService.markBulkAttendance(payload);
+            setPendingOfflineSync(false);
+            clearDraft();
             toast.success(`Attendance successfully recorded for ${students.length} students!`);
         } catch (error: any) {
             console.error('Save attendance error:', error);
+            if (isOfflineOrNetworkError(error)) {
+                setPendingOfflineSync(true);
+                enqueueMutation(
+                    'ATTENDANCE_BULK',
+                    `${currentClass?.name || 'Class'} Attendance (${students.length} students)`,
+                    payload,
+                    { deduplicateKey: `att:${selectedClassId}:${date}` },
+                );
+                clearDraft();
+                return;
+            }
             toast.error(error.message || 'Failed to save attendance records.');
         } finally {
             setSaving(false);
@@ -252,23 +414,36 @@ export default function TeacherAttendance() {
         return availableSections.find(s => s.id === selectedSectionId);
     }, [availableSections, selectedSectionId]);
 
-    // Filter students by search in Step 2
+    // Filter students by debounced search in Step 2
     const filteredStudents = useMemo(() => {
-        if (!searchQuery.trim()) return students;
-        const q = searchQuery.toLowerCase();
+        if (!debouncedSearchQuery.trim()) return students;
+        const q = debouncedSearchQuery.toLowerCase();
         return students.filter(s =>
             s.name.toLowerCase().includes(q) ||
             s.rollNumber.toLowerCase().includes(q) ||
             (s.admissionNo && s.admissionNo.toLowerCase().includes(q))
         );
-    }, [students, searchQuery]);
+    }, [students, debouncedSearchQuery]);
 
-    // Live counts
-    const presentCount = students.filter(s => s.status === 'PRESENT').length;
-    const absentCount = students.filter(s => s.status === 'ABSENT').length;
-    const lateCount = students.filter(s => s.status === 'LATE').length;
-    const totalCount = students.length;
-    const attendancePercentage = totalCount > 0 ? Math.round((presentCount / totalCount) * 100) : 0;
+    // Live counts (single-pass memoized)
+    const { presentCount, absentCount, lateCount, totalCount, attendancePercentage } = useMemo(() => {
+        let present = 0;
+        let absent = 0;
+        let late = 0;
+        for (const s of students) {
+            if (s.status === 'PRESENT') present += 1;
+            else if (s.status === 'ABSENT') absent += 1;
+            else if (s.status === 'LATE') late += 1;
+        }
+        const total = students.length;
+        return {
+            presentCount: present,
+            absentCount: absent,
+            lateCount: late,
+            totalCount: total,
+            attendancePercentage: total > 0 ? Math.round((present / total) * 100) : 0,
+        };
+    }, [students]);
 
     // Sort classes: senior classes with 10+ students (Class 10th, 9th, 8th, 11th, 12th) appear first
     const sortedClasses = useMemo(() => {
@@ -383,7 +558,10 @@ export default function TeacherAttendance() {
                                 <Calendar size={28} />
                             </div>
                             <div>
-                                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Attendance Date</p>
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                                    Attendance Date
+                                    <InfoTooltip text="Draft har 5-10s mein auto-save hota hai. Offline hone par attendance queue hokar net aate hi sync hogi." />
+                                </p>
                                 <h3 className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
                                     {new Date(date).toLocaleDateString('en-IN', {
                                         weekday: 'long',
@@ -576,7 +754,13 @@ export default function TeacherAttendance() {
                             <span>Change Class or Section</span>
                         </button>
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                            {pendingOfflineSync && (
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black bg-amber-500/15 text-amber-600 border border-amber-500/30">
+                                    <Clock size={12} />
+                                    Pending Sync (Offline)
+                                </span>
+                            )}
                             <span className="text-xs font-bold text-slate-500">
                                 Date: <strong className="text-slate-900 dark:text-white">{new Date(date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</strong>
                             </span>
@@ -586,6 +770,15 @@ export default function TeacherAttendance() {
                             </span>
                         </div>
                     </div>
+
+                    <DraftStatusBanner
+                        hasSavedDraft={hasSavedDraft}
+                        draftSavedAt={draftSavedAt}
+                        lastSavedAt={lastSavedAt}
+                        onRestore={handleRestoreDraft}
+                        onDiscard={clearDraft}
+                        label="Is class ki attendance ka unsaved draft mila"
+                    />
 
                     {/* Attendance KPI Summary Badges */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -679,8 +872,119 @@ export default function TeacherAttendance() {
                                             : `No students are enrolled in ${currentClass?.name} Section ${currentSection?.name || 'A'}.`}
                                     </p>
                                 </div>
+                            ) : filteredStudents.length >= 50 ? (
+                                <VirtualizedList
+                                    items={filteredStudents}
+                                    itemHeight={76}
+                                    height={520}
+                                    renderItem={(student, idx) => {
+                                        const isPresent = student.status === 'PRESENT';
+                                        const isAbsent = student.status === 'ABSENT';
+                                        const isLate = student.status === 'LATE';
+                                        return (
+                                            <div key={student.id} className="flex items-center justify-between px-6 py-3 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl">
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    <span className="text-xs font-black text-slate-400 w-8">{student.rollNumber || String(idx + 1).padStart(2, '0')}</span>
+                                                    <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-xs uppercase shrink-0">
+                                                        {(student.name || 'S')[0]}
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{student.name}</p>
+                                                        <p className="text-[10px] font-medium text-slate-400 truncate">Adm: {student.admissionNo || `VM-${1000 + idx}`}</p>
+                                                    </div>
+                                                </div>
+                                                <div className="inline-flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl gap-1 shrink-0">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleStatusChange(student.id, 'PRESENT')}
+                                                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${isPresent ? 'bg-emerald-500 text-white shadow-sm' : 'text-slate-500'}`}
+                                                    >
+                                                        P
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleStatusChange(student.id, 'ABSENT')}
+                                                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${isAbsent ? 'bg-rose-500 text-white shadow-sm' : 'text-slate-500'}`}
+                                                    >
+                                                        A
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleStatusChange(student.id, 'LATE')}
+                                                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${isLate ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-500'}`}
+                                                    >
+                                                        L
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        );
+                                    }}
+                                />
                             ) : (
-                                <div className="overflow-x-auto rounded-2xl border border-slate-100 dark:border-slate-800">
+                                <ResponsiveDataView
+                                    items={filteredStudents}
+                                    className="rounded-2xl md:border md:border-slate-100 md:dark:border-slate-800"
+                                    emptyTitle="No students found"
+                                    renderMobileCard={(student, idx) => {
+                                        const isPresent = student.status === 'PRESENT';
+                                        const isAbsent = student.status === 'ABSENT';
+                                        const isLate = student.status === 'LATE';
+                                        return (
+                                            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3">
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <div className="size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-black text-xs shrink-0">
+                                                            {student.rollNumber || String(idx + 1).padStart(2, '0')}
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <p className="text-sm font-black text-slate-900 dark:text-white truncate">{student.name}</p>
+                                                            <p className="text-[11px] font-medium text-slate-400 truncate">
+                                                                Roll #{student.rollNumber || idx + 1}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase shrink-0 ${
+                                                        isPresent ? 'bg-emerald-500/10 text-emerald-600' :
+                                                        isAbsent ? 'bg-rose-500/10 text-rose-600' :
+                                                        'bg-amber-500/10 text-amber-600'
+                                                    }`}>
+                                                        {student.status}
+                                                    </span>
+                                                </div>
+
+                                                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleStatusChange(student.id, 'PRESENT')}
+                                                        className={`py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition-all ${
+                                                            isPresent ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                                        }`}
+                                                    >
+                                                        <CheckCircle2 size={14} /> Present
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleStatusChange(student.id, 'ABSENT')}
+                                                        className={`py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition-all ${
+                                                            isAbsent ? 'bg-rose-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                                        }`}
+                                                    >
+                                                        <XCircle size={14} /> Absent
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleStatusChange(student.id, 'LATE')}
+                                                        className={`py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition-all ${
+                                                            isLate ? 'bg-amber-500 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                                        }`}
+                                                    >
+                                                        <Clock size={14} /> Late
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        );
+                                    }}
+                                >
                                     <table className="w-full text-left border-collapse">
                                         <thead>
                                             <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800">
@@ -788,7 +1092,7 @@ export default function TeacherAttendance() {
                                             })}
                                         </tbody>
                                     </table>
-                                </div>
+                                </ResponsiveDataView>
                             )}
                         </div>
 

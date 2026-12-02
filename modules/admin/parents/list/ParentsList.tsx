@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     Users,
     Search,
@@ -15,6 +16,8 @@ import {
 import Link from 'next/link';
 import { useParents } from '@/hooks/useParents';
 import Skeleton from '@/components/ui/Skeleton';
+import EmptyState from '@/components/ui/EmptyState';
+import ResponsiveDataView from '@/components/ui/ResponsiveTable';
 import Button from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import {
@@ -27,16 +30,21 @@ import {
 
 export default function ParentsList() {
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearch = useDebounce(searchTerm, 400);
     const { parents, loading, pagination, params, setParams, deleteParent } = useParents({
         page: 1,
         limit: 10,
-        search: searchTerm
+        search: ''
     });
 
-    const handleSearch = (e: React.FormEvent) => {
+    useEffect(() => {
+        setParams(prev => (prev.search === debouncedSearch ? prev : { ...prev, search: debouncedSearch, page: 1 }));
+    }, [debouncedSearch, setParams]);
+
+    const handleSearch = useCallback((e: React.FormEvent) => {
         e.preventDefault();
-        setParams({ ...params, search: searchTerm, page: 1 });
-    };
+        setParams(prev => ({ ...prev, search: searchTerm, page: 1 }));
+    }, [searchTerm, setParams]);
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500">
@@ -75,7 +83,48 @@ export default function ParentsList() {
                     </div>
                 </div>
 
-                <div className="overflow-x-auto">
+                <ResponsiveDataView
+                    items={parents}
+                    isLoading={loading}
+                    className="p-4 md:p-0"
+                    emptyTitle="Koi guardian record nahi mila"
+                    renderMobileCard={(parent) => (
+                        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 shadow-sm">
+                            <div className="flex items-start justify-between gap-2">
+                                <div>
+                                    <p className="text-sm font-black text-slate-900 dark:text-white">
+                                        {parent.firstName} {parent.lastName}
+                                    </p>
+                                    <p className="text-[11px] text-slate-500">{parent.phone || parent.email}</p>
+                                </div>
+                                <Badge variant="outline" className="border-emerald-500/20 text-emerald-500 bg-emerald-500/5 font-black text-[9px] uppercase rounded-lg">
+                                    VERIFIED
+                                </Badge>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                <div className="flex flex-wrap gap-1.5">
+                                    {parent.students && parent.students.length > 0 ? (
+                                        parent.students.map((s) => (
+                                            <Badge key={s.id} variant="secondary" className="px-2 py-0.5 rounded-lg text-[9px] font-black uppercase">
+                                                {s.firstName}
+                                            </Badge>
+                                        ))
+                                    ) : (
+                                        <span className="text-[10px] font-bold text-slate-400">No linked student</span>
+                                    )}
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <Link href={`/admin/parents/edit/${parent.id}`} className="px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200">
+                                        Edit
+                                    </Link>
+                                    <button onClick={() => deleteParent(parent.id)} className="px-3 py-1 rounded-lg bg-rose-500/10 text-rose-600 text-xs font-bold">
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                >
                     <table className="w-full border-collapse">
                         <thead>
                             <tr className="border-b border-slate-100 dark:border-slate-800">
@@ -99,16 +148,12 @@ export default function ParentsList() {
                                 ))
                             ) : parents.length === 0 ? (
                                 <tr>
-                                    <td colSpan={5} className="px-8 py-20 text-center">
-                                        <div className="flex flex-col items-center gap-4">
-                                            <div className="size-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center text-slate-400">
-                                                <Users size={32} />
-                                            </div>
-                                            <div>
-                                                <p className="text-xl font-black text-slate-900 dark:text-white uppercase tracking-widest">Registry Empty</p>
-                                                <p className="text-sm font-medium text-slate-500 italic">No guardians found matching the query parameters.</p>
-                                            </div>
-                                        </div>
+                                    <td colSpan={5} className="px-8 py-8">
+                                        <EmptyState
+                                            variant="students"
+                                            title="Koi guardian record nahi mila"
+                                            message="Search criteria badal kar dubara koshish karein."
+                                        />
                                     </td>
                                 </tr>
                             ) : (
@@ -191,7 +236,7 @@ export default function ParentsList() {
                             )}
                         </tbody>
                     </table>
-                </div>
+                </ResponsiveDataView>
             </div>
         </div>
     );

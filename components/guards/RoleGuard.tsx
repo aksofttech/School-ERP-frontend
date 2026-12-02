@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import { useAuth } from '@/hooks/useAuth';
 import { getDashboardRoute, isValidRole, hasRole, UserRole } from '@/utils/role-config';
+import PageLoadingFallback from '@/components/ui/PageLoadingFallback';
 
 interface RoleGuardProps {
   children: React.ReactNode;
@@ -53,8 +54,8 @@ export default function RoleGuard({ children, allowedRoles, redirectTo }: RoleGu
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div>
+      <div className="min-h-screen max-w-7xl mx-auto p-6">
+        <PageLoadingFallback />
       </div>
     );
   }

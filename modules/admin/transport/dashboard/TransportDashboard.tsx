@@ -1,10 +1,11 @@
-import React from 'react';
-import { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import Head from 'next/head';
 import AuthGuard from '@/components/guards/AuthGuard';
 import RoleGuard from '@/components/guards/RoleGuard';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { USER_ROLES } from '@/utils/role-config';
+import { useDebounce } from '@/hooks/useDebounce';
+import { AvatarThumbnail } from '@/components/ui/OptimizedImage';
 import { 
     Bus, 
     Route, 
@@ -26,6 +27,7 @@ import {
 
 export default function TransportDashboard() {
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearch = useDebounce(searchTerm, 350);
     
     const routes = [
         {
@@ -81,6 +83,18 @@ export default function TransportDashboard() {
             color: 'emerald'
         }
     ];
+
+    const filteredRoutes = useMemo(() => {
+        const q = debouncedSearch.trim().toLowerCase();
+        if (!q) return routes;
+        return routes.filter(
+            (r) =>
+                r.name.toLowerCase().includes(q) ||
+                r.busNo.toLowerCase().includes(q) ||
+                r.driverName.toLowerCase().includes(q) ||
+                r.id.toLowerCase().includes(q)
+        );
+    }, [debouncedSearch]);
 
     const stats = [
         { title: 'Fleet Strength', value: '12', icon: Bus, color: 'text-primary', bg: 'bg-primary/5', trend: 'Full Deployment' },
@@ -185,7 +199,7 @@ export default function TransportDashboard() {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-50 dark:divide-slate-800/50">
-                                        {routes.map((route) => (
+                                        {filteredRoutes.map((route) => (
                                             <tr key={route.id} className="group hover:bg-slate-50/80 dark:hover:bg-slate-800/30 transition-all cursor-pointer">
                                                 <td className="py-8 px-10">
                                                     <input type="checkbox" className="rounded-md border-slate-200 size-4 group-hover:border-primary transition-colors" />
@@ -207,7 +221,12 @@ export default function TransportDashboard() {
                                                 <td className="py-8 px-4">
                                                     <div className="flex items-center gap-3">
                                                         {route.driverAvatar ? (
-                                                            <img src={route.driverAvatar} className="size-8 rounded-xl object-cover ring-2 ring-slate-100 dark:ring-slate-800" alt="Driver" />
+                                                            <AvatarThumbnail
+                                                                src={route.driverAvatar}
+                                                                name={route.driverName}
+                                                                size={32}
+                                                                className="size-8 rounded-xl object-cover ring-2 ring-slate-100 dark:ring-slate-800"
+                                                            />
                                                         ) : (
                                                             <div className="size-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400">
                                                                 <UserIcon size={14} />

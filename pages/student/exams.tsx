@@ -1,6 +1,10 @@
 import StudentLayout from '@/components/layouts/StudentLayout';
-import StudentExams from '@/modules/student/exams/StudentExams';
+import dynamic from 'next/dynamic';
+import { PageLoadingFallback } from '@/components/ui/PageLoadingFallback';
 
+const StudentExams = dynamic(() => import('@/modules/student/exams/StudentExams'), {
+  loading: () => <PageLoadingFallback />,
+});
 export default function ExamsPage() {
   return (
     <StudentLayout>

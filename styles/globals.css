@@ -154,3 +154,54 @@
   background-color: rgba(148, 163, 184, 0.6);
 }
 
+/* Tablet (768px - 1024px): horizontal scroll with Sticky First (Name/ID) & Last (Actions) columns */
+@media (min-width: 768px) and (max-width: 1024px) {
+  .erp-tablet-sticky {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .erp-tablet-sticky table {
+    min-width: 760px;
+  }
+
+  .erp-tablet-sticky table thead th:first-child,
+  .erp-tablet-sticky table tbody td:first-child:not([colspan]) {
+    position: sticky;
+    left: 0;
+    z-index: 20;
+    background-color: #ffffff;
+    box-shadow: 4px 0 10px -4px rgba(15, 23, 42, 0.12);
+  }
+
+  .erp-tablet-sticky table thead th:first-child {
+    background-color: #f8fafc;
+    z-index: 25;
+  }
+
+  .erp-tablet-sticky table thead th:last-child,
+  .erp-tablet-sticky table tbody td:last-child:not([colspan]) {
+    position: sticky;
+    right: 0;
+    z-index: 20;
+    background-color: #ffffff;
+    box-shadow: -4px 0 10px -4px rgba(15, 23, 42, 0.12);
+  }
+
+  .erp-tablet-sticky table thead th:last-child {
+    background-color: #f8fafc;
+    z-index: 25;
+  }
+
+  .dark .erp-tablet-sticky table thead th:first-child,
+  .dark .erp-tablet-sticky table thead th:last-child {
+    background-color: #1e293b;
+  }
+
+  .dark .erp-tablet-sticky table tbody td:first-child:not([colspan]),
+  .dark .erp-tablet-sticky table tbody td:last-child:not([colspan]) {
+    background-color: #0f172a;
+    box-shadow: 0 0 12px rgba(0, 0, 0, 0.35);
+  }
+}
+

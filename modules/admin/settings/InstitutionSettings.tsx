@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
+import { OptimizedImage } from '@/components/ui/OptimizedImage';
+import { convertImageToWebP } from '@/utils/image-optimizer';
 import {
     School,
     Mail,
@@ -33,6 +35,8 @@ import Button from '@/components/ui/Button';
 import Skeleton from '@/components/ui/Skeleton';
 import { Badge } from '@/components/ui/Badge';
 import { toast } from 'react-hot-toast';
+import { validateUploadFile } from '@/utils/validation';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import AdminLayout from '@/components/layouts/AdminLayout';
 
 const settingsSchema = z.object({
@@ -57,6 +61,20 @@ export default function InstitutionSettings() {
     const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'session'>('profile');
     const [showLogoutModal, setShowLogoutModal] = useState(false);
     const [loggingOut, setLoggingOut] = useState(false);
+    const [crestPreview, setCrestPreview] = useState<string>('');
+    const crestInputRef = useRef<HTMLInputElement | null>(null);
+
+    const handleCrestSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+            const { thumbnailPreviewUrl } = await convertImageToWebP(file);
+            setCrestPreview(thumbnailPreviewUrl);
+            toast.success('School crest optimized to WebP thumbnail!');
+        } catch {
+            toast.error('Failed to process image');
+        }
+    };
 
     // Password change state
     const [oldPassword, setOldPassword] = useState('');
@@ -103,11 +121,25 @@ export default function InstitutionSettings() {
 
     const watchedName = watch('institutionName');
     const watchedAccreditation = watch('accreditationNo');
+    const { allowNextNavigation } = useUnsavedChanges(isDirty);
+
+    const handleValidatedCrestSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const validationError = validateUploadFile(file, { imagesOnly: true });
+        if (validationError) {
+            toast.error(validationError);
+            e.target.value = '';
+            return;
+        }
+        await handleCrestSelect(e);
+    };
 
     const onSubmit = async (data: SettingsValues) => {
         setSaving(true);
         try {
             await updateSettings(data);
+            reset(data);
             toast.success('Settings updated successfully!');
         } catch (error: any) {
             toast.error(error.message || 'Failed to update settings');
@@ -146,6 +178,7 @@ export default function InstitutionSettings() {
     };
 
     const handleConfirmLogout = async () => {
+        allowNextNavigation();
         setLoggingOut(true);
         try {
             await logout();
@@ -271,12 +304,30 @@ export default function InstitutionSettings() {
 
                                 <div className="flex flex-col items-center mt-2">
                                     <div className="relative group mb-4">
-                                        <div className="w-28 h-28 rounded-2xl bg-gradient-to-tr from-primary/10 via-indigo-50 to-indigo-100 dark:from-indigo-950/40 dark:via-slate-800 dark:to-slate-700 flex items-center justify-center border-2 border-primary/20 shadow-inner group-hover:scale-105 transition-all">
-                                            <School size={48} className="text-primary" />
+                                        <div className="w-28 h-28 rounded-2xl bg-gradient-to-tr from-primary/10 via-indigo-50 to-indigo-100 dark:from-indigo-950/40 dark:via-slate-800 dark:to-slate-700 flex items-center justify-center border-2 border-primary/20 shadow-inner group-hover:scale-105 transition-all overflow-hidden">
+                                            {crestPreview ? (
+                                                <OptimizedImage
+                                                    src={crestPreview}
+                                                    alt="School Crest"
+                                                    thumbnail
+                                                    width={112}
+                                                    height={112}
+                                                    className="w-full h-full object-cover"
+                                                />
+                                            ) : (
+                                                <School size={48} className="text-primary" />
+                                            )}
                                         </div>
+                                        <input
+                                            ref={crestInputRef}
+                                            type="file"
+                                            accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                                            className="hidden"
+                                            onChange={handleValidatedCrestSelect}
+                                        />
                                         <button
                                             type="button"
-                                            onClick={() => toast.success('Upload logo feature: Select image file.')}
+                                            onClick={() => crestInputRef.current?.click()}
                                             className="absolute -bottom-1 -right-1 w-8 h-8 bg-primary text-white rounded-lg flex items-center justify-center shadow-md hover:scale-110 transition-all"
                                             title="Change Crest"
                                         >

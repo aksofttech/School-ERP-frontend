@@ -22,7 +22,10 @@ import { teachersService } from '@/services/teachers.service';
 import { subjectsService } from '@/services/subjects.service';
 import { classesService } from '@/services/classes.service';
 import Button from '@/components/ui/Button';
+import Skeleton from '@/components/ui/Skeleton';
+import EmptyState from '@/components/ui/EmptyState';
 import { Badge } from '@/components/ui/Badge';
+import { useConfirm } from '@/contexts/ConfirmContext';
 import { toast } from 'react-hot-toast';
 
 const DAYS = [
@@ -35,6 +38,7 @@ const DAYS = [
 ];
 
 export default function TimetableOrchestration() {
+  const confirm = useConfirm();
   const [viewMode, setViewMode] = useState<'teacher' | 'class'>('teacher');
   const [teachers, setTeachers] = useState<any[]>([]);
   const [classes, setClasses] = useState<any[]>([]);
@@ -222,7 +226,14 @@ export default function TimetableOrchestration() {
 
   // Handle delete slot
   const handleDeleteSlot = async (slotId: string) => {
-    if (!confirm('Are you sure you want to remove this lecture slot from the timetable?')) {
+    const confirmed = await confirm({
+      title: 'Kya aap sure hain?',
+      message: 'Kya aap is lecture slot ko timetable se remove karna chahte hain?',
+      confirmLabel: 'Haan, Remove Karein',
+      cancelLabel: 'Cancel',
+      variant: 'danger',
+    });
+    if (!confirmed) {
       return;
     }
     try {
@@ -394,20 +405,18 @@ export default function TimetableOrchestration() {
         {/* Periods List for Active Day */}
         <div className="p-6">
           {loading ? (
-            <div className="py-20 flex flex-col items-center justify-center text-slate-400 gap-3">
-              <RefreshCw size={32} className="animate-spin text-primary" />
-              <p className="text-sm font-medium">Loading schedule...</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <Skeleton key={i} className="h-36 w-full rounded-2xl" />
+              ))}
             </div>
           ) : activeDaySlots.length === 0 ? (
-            <div className="py-16 text-center text-slate-400">
-              <Clock size={40} className="mx-auto mb-3 opacity-30" />
-              <p className="text-base font-semibold text-slate-700 dark:text-slate-300">
-                No lectures scheduled for {DAYS.find((d) => d.key === activeDay)?.label}
-              </p>
-              <p className="text-xs text-slate-400 mt-1">
-                Click &quot;Add Lecture Slot&quot; to assign a class and subject for this day.
-              </p>
-            </div>
+            <EmptyState
+              variant="timetable"
+              title={`${DAYS.find((d) => d.key === activeDay)?.label || 'Is din'} koi lecture scheduled nahi hai`}
+              message='Upar "Add Lecture Slot" button par click karke naya period schedule karein.'
+              className="py-10"
+            />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {activeDaySlots.map((slot: any, index: number) => {

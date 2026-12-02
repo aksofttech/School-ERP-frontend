@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
   CreditCard,
   Plus,
@@ -21,12 +22,10 @@ import { toast } from 'react-hot-toast';
 export default function FeeStructure() {
   const [structures, setStructures] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearchTerm = useDebounce(searchTerm, 350);
 
-  useEffect(() => {
-    fetchStructures();
-  }, []);
-
-  const fetchStructures = async () => {
+  const fetchStructures = useCallback(async () => {
     setLoading(true);
     try {
       const data = await feesService.getFeeStructures();
@@ -42,7 +41,21 @@ export default function FeeStructure() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchStructures();
+  }, [fetchStructures]);
+
+  const filteredStructures = useMemo(() => {
+    const query = debouncedSearchTerm.trim().toLowerCase();
+    if (!query) return structures;
+    return structures.filter(s =>
+      (s.name || '').toLowerCase().includes(query) ||
+      (s.category || '').toLowerCase().includes(query) ||
+      (s.frequency || '').toLowerCase().includes(query)
+    );
+  }, [structures, debouncedSearchTerm]);
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
@@ -90,6 +103,8 @@ export default function FeeStructure() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
             <input
               type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search fee type..."
               className="w-full bg-white dark:bg-slate-800 border-none rounded-xl py-3 pl-12 pr-4 text-xs font-bold text-slate-900 dark:text-white outline-none ring-1 ring-slate-200 dark:ring-slate-700 focus:ring-2 focus:ring-primary transition-all"
             />
@@ -119,7 +134,7 @@ export default function FeeStructure() {
                   </tr>
                 ))
               ) : (
-                structures.map((s) => (
+                filteredStructures.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/30 transition-colors group">
                     <td className="px-10 py-8">
                       <div className="flex items-center gap-4">

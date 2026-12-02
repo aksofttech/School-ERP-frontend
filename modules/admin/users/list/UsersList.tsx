@@ -1,6 +1,7 @@
-import React from 'react';
-import { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { useDebounce } from '@/hooks/useDebounce';
+import { AvatarThumbnail } from '@/components/ui/OptimizedImage';
 import {
     Search,
     Plus,
@@ -17,6 +18,8 @@ import {
 } from 'lucide-react';
 import { useUsers } from '@/hooks/useUsers';
 import Skeleton from '@/components/ui/Skeleton';
+import EmptyState from '@/components/ui/EmptyState';
+import ResponsiveDataView from '@/components/ui/ResponsiveTable';
 import Button from '@/components/ui/Button';
 import {
     DropdownMenu,
@@ -34,6 +37,7 @@ import Head from 'next/head';
 
 export default function UsersList() {
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearch = useDebounce(searchTerm, 400);
     const [roleFilter, setRoleFilter] = useState<string>('ALL');
 
     const {
@@ -47,19 +51,23 @@ export default function UsersList() {
     } = useUsers({
         page: 1,
         limit: 10,
-        search: searchTerm,
+        search: '',
         role: roleFilter === 'ALL' ? undefined : roleFilter
     });
 
-    const handleSearch = (e: React.FormEvent) => {
-        e.preventDefault();
-        setParams({ ...params, search: searchTerm, page: 1 });
-    };
+    useEffect(() => {
+        setParams(prev => (prev.search === debouncedSearch ? prev : { ...prev, search: debouncedSearch, page: 1 }));
+    }, [debouncedSearch, setParams]);
 
-    const handleRoleChange = (role: string) => {
+    const handleSearch = useCallback((e: React.FormEvent) => {
+        e.preventDefault();
+        setParams(prev => ({ ...prev, search: searchTerm, page: 1 }));
+    }, [searchTerm, setParams]);
+
+    const handleRoleChange = useCallback((role: string) => {
         setRoleFilter(role);
-        setParams({ ...params, role: role === 'ALL' ? undefined : role, page: 1 });
-    };
+        setParams(prev => ({ ...prev, role: role === 'ALL' ? undefined : role, page: 1 }));
+    }, [setParams]);
 
     return (
         <AuthGuard>
@@ -118,7 +126,40 @@ export default function UsersList() {
                     </div>
                 </div>
 
-                <div className="overflow-x-auto">
+                <ResponsiveDataView
+                    items={users}
+                    isLoading={loading}
+                    className="p-4 md:p-0"
+                    emptyTitle="Koi user nahi mila"
+                    renderMobileCard={(user) => (
+                        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 shadow-sm">
+                            <div className="flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                    <p className="text-sm font-black text-slate-900 dark:text-white truncate">
+                                        {user.firstName} {user.lastName}
+                                    </p>
+                                    <p className="text-[11px] text-slate-500 truncate">{user.email}</p>
+                                </div>
+                                <Badge variant="outline" className="text-[9px] font-black uppercase shrink-0">
+                                    {user.role}
+                                </Badge>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                                <span className={`font-bold ${user.isActive ? 'text-emerald-600' : 'text-slate-400'}`}>
+                                    {user.isActive ? 'Active' : 'Inactive'}
+                                </span>
+                                <div className="flex items-center gap-2">
+                                    <Link href={`/admin/users/edit/${user.id}`} className="px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+                                        Edit
+                                    </Link>
+                                    <button onClick={() => deleteUser(user.id)} className="px-3 py-1 rounded-lg bg-rose-500/10 text-rose-600 text-xs font-bold">
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                >
                     <table className="w-full border-collapse">
                         <thead>
                             <tr className="border-b border-slate-100 dark:border-slate-800">
@@ -156,16 +197,12 @@ export default function UsersList() {
                                 </tr>
                             ) : users.length === 0 ? (
                                 <tr>
-                                    <td colSpan={5} className="px-8 py-20 text-center">
-                                        <div className="flex flex-col items-center gap-4">
-                                            <div className="size-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center text-slate-400">
-                                                <Search size={32} />
-                                            </div>
-                                            <div>
-                                                <p className="text-xl font-black text-slate-900 dark:text-white uppercase tracking-widest">No Users Found</p>
-                                                <p className="text-sm font-medium text-slate-500 italic">Try searching with a different name or email.</p>
-                                            </div>
-                                        </div>
+                                    <td colSpan={5} className="px-8 py-8">
+                                        <EmptyState
+                                            variant="search"
+                                            title="Koi user nahi mila"
+                                            message="Kripya kisi dusre naam ya email se search karein."
+                                        />
                                     </td>
                                 </tr>
                             ) : (
@@ -175,7 +212,12 @@ export default function UsersList() {
                                             <div className="flex items-center gap-4">
                                                 <div className="size-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden border-2 border-white dark:border-slate-800 shadow-sm group-hover:scale-110 transition-transform">
                                                     {user.profilePicture ? (
-                                                        <img src={user.profilePicture} alt="" className="size-full object-cover" />
+                                                        <AvatarThumbnail
+                                                            src={user.profilePicture}
+                                                            name={`${user.firstName || ''} ${user.lastName || ''}`}
+                                                            size={48}
+                                                            className="size-full object-cover"
+                                                        />
                                                     ) : (
                                                         <UserCircle2 className="text-slate-400" size={24} />
                                                     )}
@@ -248,7 +290,7 @@ export default function UsersList() {
                             )}
                         </tbody>
                     </table>
-                </div>
+                </ResponsiveDataView>
 
                 {/* Pagination */}
                 {pagination.totalPages > 1 && (

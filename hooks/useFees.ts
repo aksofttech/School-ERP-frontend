@@ -41,25 +41,29 @@ export const useFees = (initialParams?: PaginationParams & { studentId?: string;
         fetchFees();
     }, [fetchFees]);
 
-    const recordPayment = async (feeId: string, paymentData: any) => {
+    const recordPayment = useCallback(async (feeId: string, paymentData: any) => {
+        const prevFees = fees;
+        setFees(prev => prev.map(f => (f.id === feeId ? { ...f, status: 'PAID' as any } : f)));
         try {
             await feesService.recordPayment(feeId, paymentData);
-            toast.success('Financial transaction recorded and synchronized.');
-            fetchFees();
+            toast.success('Payment record ho gaya.');
         } catch (err: any) {
-            toast.error(err.message || 'Payment synchronization failed');
+            setFees(prevFees);
+            toast.error(err.message || 'Payment update karne mein dikkat aayi.');
         }
-    };
+    }, [fees]);
 
-    const deleteFee = async (id: string) => {
+    const deleteFee = useCallback(async (id: string) => {
+        const prevFees = fees;
+        setFees(prev => prev.filter(f => f.id !== id));
         try {
             await feesService.deleteFee(id);
-            toast.success('Fee record removed from ledger');
-            fetchFees();
+            toast.success('Fee record delete ho gaya.');
         } catch (err: any) {
-            toast.error(err.message || 'Ledger entry removal failed');
+            setFees(prevFees);
+            toast.error(err.message || 'Fee delete karne mein dikkat aayi.');
         }
-    };
+    }, [fees]);
 
     return {
         fees,

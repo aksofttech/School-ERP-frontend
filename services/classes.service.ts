@@ -7,9 +7,12 @@ import { API_ENDPOINTS } from '@/utils/constants';
 import { Class, CreateClassDto, UpdateClassDto, Section } from '@/utils/types';
 
 class ClassesService {
-  async getAll(): Promise<Class[]> {
-    const response = await apiClient.get<Class[]>(API_ENDPOINTS.CLASSES);
-    return response as any;
+  async getAll(params?: { page?: number; limit?: number }): Promise<Class[]> {
+    const safeLimit = Math.min(params?.limit || 50, 50);
+    const response: any = await apiClient.get<any>(API_ENDPOINTS.CLASSES, {
+      params: { page: params?.page || 1, limit: safeLimit },
+    });
+    return (Array.isArray(response) ? response : response?.data) || [];
   }
 
   async getById(id: string): Promise<Class> {
@@ -31,9 +34,12 @@ class ClassesService {
     await apiClient.delete(`${API_ENDPOINTS.CLASSES}/${id}`);
   }
 
-  async getSections(classId: string): Promise<Section[]> {
-    const response = await apiClient.get(`${API_ENDPOINTS.SECTIONS}/class/${classId}`);
-    return response.data || [];
+  async getSections(classId: string, params?: { page?: number; limit?: number }): Promise<Section[]> {
+    const safeLimit = Math.min(params?.limit || 50, 50);
+    const response: any = await apiClient.get(`${API_ENDPOINTS.SECTIONS}/class/${classId}`, {
+      params: { page: params?.page || 1, limit: safeLimit },
+    });
+    return (Array.isArray(response) ? response : response?.data) || [];
   }
 
   async createSection(data: any): Promise<Section> {

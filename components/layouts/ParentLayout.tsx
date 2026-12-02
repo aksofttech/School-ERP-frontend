@@ -1,5 +1,5 @@
 import { ReactNode, useState } from 'react';
-import Image from 'next/image';
+import { AvatarThumbnail } from '@/components/ui/OptimizedImage';
 import { useAuth } from '@/hooks/useAuth';
 import { useRouter } from 'next/router';
 import AuthGuard from '@/components/guards/AuthGuard';
@@ -70,12 +70,11 @@ function ChildSwitcher() {
           {selectedChildId === 'ALL' ? (
             <Users size={16} />
           ) : (
-            <Image
-              src={selectedChild?.avatar || ''}
-              alt=""
+            <AvatarThumbnail
+              src={selectedChild?.avatar}
+              name={selectedChild?.name || 'Child'}
+              size={32}
               className="size-8 object-cover"
-              fill
-              unoptimized
             />
           )}
         </div>
@@ -106,13 +105,12 @@ function ChildSwitcher() {
                 onClick={() => { setSelectedChildId(child.id); setIsOpen(false); }}
                 className={`w-full flex items-center gap-3 p-3 rounded-xl transition-colors ${selectedChildId === child.id ? 'bg-primary/10 text-primary' : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'}`}
               >
-                <div className="size-8 relative">
-                   <Image 
-                    src={child.avatar || ''} 
-                    alt="" 
-                    className="rounded-lg object-cover bg-slate-200"
-                    fill
-                    unoptimized
+                <div className="size-8 relative rounded-lg overflow-hidden bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600">
+                   <AvatarThumbnail
+                    src={child.avatar}
+                    name={child.name}
+                    size={32}
+                    className="size-8 rounded-lg object-cover"
                   />
                 </div>
                 <div className="text-left">

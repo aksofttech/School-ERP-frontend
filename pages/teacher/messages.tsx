@@ -1,6 +1,10 @@
 import TeacherLayout from '@/components/layouts/TeacherLayout';
-import TeacherMessages from '@/modules/teacher/messages/TeacherMessages';
+import dynamic from 'next/dynamic';
+import { PageLoadingFallback } from '@/components/ui/PageLoadingFallback';
 
+const TeacherMessages = dynamic(() => import('@/modules/teacher/messages/TeacherMessages'), {
+  loading: () => <PageLoadingFallback />,
+});
 export default function MessagesPage() {
   return (
     <TeacherLayout>

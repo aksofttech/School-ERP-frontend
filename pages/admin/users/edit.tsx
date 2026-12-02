@@ -9,9 +9,13 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import AdminLayout from '@/components/layouts/AdminLayout';
+import Skeleton from '@/components/ui/Skeleton';
 import { usersService } from '@/services/users.service';
 import { ArrowLeft, Save } from 'lucide-react';
 import Link from 'next/link';
+import { validateEmailRealtime, validateRequiredMinRealtime } from '@/utils/validation';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
+import { toast } from 'react-hot-toast';
 
 export default function EditUser() {
   const router = useRouter();
@@ -19,7 +23,9 @@ export default function EditUser() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
   const [error, setError] = useState('');
+  const { allowNextNavigation } = useUnsavedChanges(isDirty);
 
   useEffect(() => {
     if (id) {
@@ -35,14 +41,28 @@ export default function EditUser() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!id) return;
+    if (!id || !user) return;
+    const fnErr = validateRequiredMinRealtime(user.firstName || '', 2, 'First name');
+    const lnErr = validateRequiredMinRealtime(user.lastName || '', 2, 'Last name');
+    const emErr = validateEmailRealtime(user.email || '');
+    const firstErr = fnErr || lnErr || emErr;
+    if (firstErr) {
+      setError(firstErr);
+      toast.error(firstErr);
+      return;
+    }
     setSaving(true);
     setError('');
     try {
       await usersService.update(id as string, user);
+      allowNextNavigation();
+      setIsDirty(false);
+      toast.success('User details updated successfully!');
       router.push('/admin/users');
     } catch (err: any) {
-      setError(err.message || 'Failed to update user');
+      const msg = err.message || 'Failed to update user';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
@@ -51,8 +71,12 @@ export default function EditUser() {
   if (loading) {
     return (
       <AdminLayout>
-        <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-600"></div>
+        <div className="space-y-4 max-w-2xl p-4">
+          <Skeleton className="h-8 w-48 rounded-xl" />
+          <Skeleton className="h-12 w-full rounded-xl" />
+          <Skeleton className="h-12 w-full rounded-xl" />
+          <Skeleton className="h-12 w-full rounded-xl" />
+          <Skeleton className="h-11 w-32 rounded-xl" />
         </div>
       </AdminLayout>
     );
@@ -80,7 +104,7 @@ export default function EditUser() {
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 max-w-2xl">
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} onInputCapture={() => setIsDirty(true)} onChangeCapture={() => setIsDirty(true)} className="space-y-6">
             {error && <div className="bg-red-50 border-l-4 border-red-500 p-4 text-red-700 text-sm">{error}</div>}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

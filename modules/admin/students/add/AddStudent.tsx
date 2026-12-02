@@ -5,7 +5,14 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { useClasses } from '@/hooks/useClasses';
-import { studentSchema, StudentSchema } from '@/utils/validation';
+import {
+  studentSchema,
+  StudentSchema,
+  validateStudentDatesRealtime,
+  validateUploadFile,
+} from '@/utils/validation';
+import { toast } from 'react-hot-toast';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { studentsService } from '@/services/students.service';
 import { APP_NAME } from '@/utils/constants';
 import {
@@ -43,6 +50,9 @@ export default function AddStudent() {
 
   const [activeTab, setActiveTab] = useState('personal');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [fileValidationError, setFileValidationError] = useState<string | null>(null);
+  const [dobValue, setDobValue] = useState('');
+  const [admissionDate, setAdmissionDate] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
@@ -51,9 +61,11 @@ export default function AddStudent() {
     register,
     handleSubmit,
     watch,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<StudentSchema>({
     resolver: zodResolver(studentSchema),
+    mode: 'onChange',
+    reValidateMode: 'onChange',
     defaultValues: {
       rollNumber: 'ROLL-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000),
       gender: 'MALE',
@@ -61,17 +73,58 @@ export default function AddStudent() {
     }
   });
 
+  const dobRegister = register('dob');
+  const { dobError: dobDateError, admissionDateError } = validateStudentDatesRealtime(
+    dobValue,
+    admissionDate || undefined,
+  );
+
   const selectedClassId = watch('classId');
   const selectedClass = classes.find(c => c.id === selectedClassId);
   const sections = selectedClass?.sections || [];
+  const { allowNextNavigation } = useUnsavedChanges(
+    Boolean(isDirty || admissionDate || selectedFiles.length > 0),
+  );
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      setSelectedFiles(Array.from(e.target.files));
+    if (!e.target.files) return;
+    const files = Array.from(e.target.files);
+    const validFiles: File[] = [];
+    let firstError: string | null = null;
+
+    for (const file of files) {
+      const err = validateUploadFile(file);
+      if (err) {
+        if (!firstError) firstError = `${file.name}: ${err}`;
+      } else {
+        validFiles.push(file);
+      }
+    }
+
+    if (firstError) {
+      setFileValidationError(firstError);
+      toast.error(firstError);
+    } else {
+      setFileValidationError(null);
+    }
+
+    if (validFiles.length > 0) {
+      setSelectedFiles(validFiles);
+    } else {
+      e.target.value = '';
     }
   };
 
   const onCommit = async (data: StudentSchema) => {
+    const liveDates = validateStudentDatesRealtime(data.dob, admissionDate || undefined);
+    const dateErr = liveDates.dobError || liveDates.admissionDateError;
+    if (dateErr) {
+      setActiveTab('personal');
+      setSubmitError(dateErr);
+      toast.error(dateErr);
+      return;
+    }
+
     console.log('Committing student data:', data);
     setIsSubmitting(true);
     setSubmitError(null);
@@ -79,7 +132,10 @@ export default function AddStudent() {
 
     try {
       // 1. Create the student record
-      const student = await studentsService.create(data);
+      const student = await studentsService.create({
+        ...data,
+        ...(admissionDate ? { admissionDate } : {}),
+      } as any);
       console.log('Student created successfully:', student);
 
       // 2. Upload documents if any are selected
@@ -104,6 +160,7 @@ export default function AddStudent() {
         }
       }
 
+      allowNextNavigation();
       setSubmitSuccess(true);
       setTimeout(() => {
         router.push('/admin/students');
@@ -251,7 +308,25 @@ export default function AddStudent() {
                   <FormInput label="Phone Number" type="tel" {...register('phone')} placeholder="Phone number" icon={Phone} error={errors.phone?.message} />
                   <FormInput label="Roll Number" {...register('rollNumber')} icon={Hash} error={errors.rollNumber?.message} />
                   <FormInput label="Password" type="text" {...register('password')} placeholder="Set password" icon={Lock} error={errors.password?.message} />
-                  <FormInput label="Date of Birth" type="date" {...register('dob')} icon={Calendar} error={errors.dob?.message} />
+                  <FormInput
+                    label="Date of Birth"
+                    type="date"
+                    {...dobRegister}
+                    onChange={(e: any) => {
+                      dobRegister.onChange(e);
+                      setDobValue(e.target.value);
+                    }}
+                    icon={Calendar}
+                    error={errors.dob?.message || dobDateError || undefined}
+                  />
+                  <FormInput
+                    label="Admission Date (Optional)"
+                    type="date"
+                    value={admissionDate}
+                    onChange={(e: any) => setAdmissionDate(e.target.value)}
+                    icon={Calendar}
+                    error={admissionDateError || undefined}
+                  />
                   <FormSelect
                     label="Gender"
                     {...register('gender')}
@@ -363,8 +438,15 @@ export default function AddStudent() {
                     <label className="flex items-center gap-3 px-8 py-4 bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 rounded-2xl text-sm font-black text-slate-600 dark:text-slate-300 hover:border-primary hover:text-primary cursor-pointer transition-all active:scale-95 shadow-lg shadow-slate-200/50 dark:shadow-none">
                       <FileText size={18} />
                       Choose Files
-                      <input type="file" multiple className="hidden" onChange={handleFileChange} />
+                      <input type="file" multiple accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" className="hidden" onChange={handleFileChange} />
                     </label>
+                    <p className="text-[11px] font-semibold text-slate-400">Allowed: JPEG, PNG, PDF (Max 5MB per file)</p>
+
+                    {fileValidationError && (
+                      <div className="px-4 py-2 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs font-bold text-rose-500">
+                        {fileValidationError}
+                      </div>
+                    )}
 
                     {selectedFiles.length > 0 && (
                       <div className="flex flex-wrap justify-center gap-2 mt-4">

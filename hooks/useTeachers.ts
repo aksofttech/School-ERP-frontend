@@ -27,10 +27,12 @@ export function useTeachers(initialParams: PaginationParams = { page: 1, limit: 
         fetchTeachers();
     }, [fetchTeachers]);
 
-    const setPage = (page: number) => setParams(prev => ({ ...prev, page }));
-    const setLimit = (limit: number) => setParams(prev => ({ ...prev, limit, page: 1 }));
-    const setSearch = (search: string) => setParams(prev => ({ ...prev, search, page: 1 }));
-    const setFilter = (filters: any) => setParams(prev => ({ ...prev, ...filters, page: 1 }));
+    const setPage = useCallback((page: number) => setParams(prev => ({ ...prev, page })), []);
+    const setLimit = useCallback((limit: number) => setParams(prev => ({ ...prev, limit, page: 1 })), []);
+    const setSearch = useCallback((search: string) => {
+        setParams(prev => (prev.search === search ? prev : { ...prev, search, page: 1 }));
+    }, []);
+    const setFilter = useCallback((filters: any) => setParams(prev => ({ ...prev, ...filters, page: 1 })), []);
 
     return {
         teachers: data,

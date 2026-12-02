@@ -1,18 +1,31 @@
-import React from 'react';
+import React, { useState, useMemo } from 'react';
 import Head from 'next/head';
 import AuthGuard from '@/components/guards/AuthGuard';
 import RoleGuard from '@/components/guards/RoleGuard';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { USER_ROLES } from '@/utils/role-config';
+import { useDebounce } from '@/hooks/useDebounce';
+
+const REPORT_STUDENTS = [
+    { id: 1, name: 'John Doe', rollNo: '10A01', status: 'Ready', statusColor: 'green' },
+    { id: 2, name: 'Jane Smith', rollNo: '10A02', status: 'Ready', statusColor: 'green' },
+    { id: 3, name: 'Robert Johnson', rollNo: '10A03', status: 'Missing Grades', statusColor: 'yellow' },
+    { id: 4, name: 'Emily Davis', rollNo: '10A04', status: 'Ready', statusColor: 'green' },
+    { id: 5, name: 'Michael Wilson', rollNo: '10A05', status: 'Ready', statusColor: 'green' },
+];
 
 export default function ReportsDashboard() {
-    const students = [
-        { id: 1, name: 'John Doe', rollNo: '10A01', status: 'Ready', statusColor: 'green' },
-        { id: 2, name: 'Jane Smith', rollNo: '10A02', status: 'Ready', statusColor: 'green' },
-        { id: 3, name: 'Robert Johnson', rollNo: '10A03', status: 'Missing Grades', statusColor: 'yellow' },
-        { id: 4, name: 'Emily Davis', rollNo: '10A04', status: 'Ready', statusColor: 'green' },
-        { id: 5, name: 'Michael Wilson', rollNo: '10A05', status: 'Ready', statusColor: 'green' },
-    ];
+    const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearchTerm = useDebounce(searchTerm, 350);
+
+    const filteredStudents = useMemo(() => {
+        const query = debouncedSearchTerm.trim().toLowerCase();
+        if (!query) return REPORT_STUDENTS;
+        return REPORT_STUDENTS.filter(s =>
+            s.name.toLowerCase().includes(query) ||
+            s.rollNo.toLowerCase().includes(query)
+        );
+    }, [debouncedSearchTerm]);
 
     return (
         <AuthGuard>
@@ -105,7 +118,12 @@ export default function ReportsDashboard() {
                                                 <span className="bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs font-bold px-2 py-1 rounded-full">42 Students</span>
                                             </div>
                                             <div className="relative">
-                                                <input className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-9 pr-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary text-slate-900 dark:text-white placeholder-slate-400" placeholder="Search by name or roll no..." />
+                                                <input
+                                                    value={searchTerm}
+                                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-9 pr-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary text-slate-900 dark:text-white placeholder-slate-400"
+                                                    placeholder="Search by name or roll no..."
+                                                />
                                                 <span className="material-symbols-outlined absolute left-2.5 top-2 text-slate-500 text-[20px]">search</span>
                                             </div>
                                         </div>
@@ -122,7 +140,7 @@ export default function ReportsDashboard() {
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                                                    {students.map((student) => (
+                                                    {filteredStudents.map((student) => (
                                                         <tr key={student.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer transition-colors">
                                                             <td className="px-4 py-3">
                                                                 <input type="checkbox" className="rounded border-gray-300 text-primary focus:ring-primary bg-transparent" defaultChecked={student.status === 'Ready'} />

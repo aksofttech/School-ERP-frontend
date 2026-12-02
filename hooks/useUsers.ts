@@ -41,7 +41,7 @@ export const useUsers = (initialParams?: PaginationParams & { role?: string; sea
         fetchUsers();
     }, [fetchUsers]);
 
-    const updateUserRole = async (userId: string, role: string) => {
+    const updateUserRole = useCallback(async (userId: string, role: string) => {
         try {
             await usersService.updateRole(userId, role);
             toast.success('User role updated');
@@ -49,9 +49,9 @@ export const useUsers = (initialParams?: PaginationParams & { role?: string; sea
         } catch (err: any) {
             toast.error(err.message || 'Failed to update user role');
         }
-    };
+    }, [fetchUsers]);
 
-    const deleteUser = async (id: string) => {
+    const deleteUser = useCallback(async (id: string) => {
         try {
             await usersService.delete(id);
             toast.success('User removed');
@@ -59,7 +59,7 @@ export const useUsers = (initialParams?: PaginationParams & { role?: string; sea
         } catch (err: any) {
             toast.error(err.message || 'Failed to delete user');
         }
-    };
+    }, [fetchUsers]);
 
     return {
         users,

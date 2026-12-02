@@ -1,24 +1,30 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
+import ResponsiveDataView from '@/components/ui/ResponsiveTable';
+
+const SCHOOLS_DATA = [
+    { id: 'LDN-001', name: 'Springfield International', plan: 'Enterprise', cycle: 'Yearly', admin: 'Sarah Connor', email: 'sarah@springfield.edu', status: 'Active', color: 'emerald', students: '1,402', city: 'London, UK' },
+    { id: 'NYC-202', name: 'Westside High Tech', plan: 'Basic', cycle: 'Monthly', admin: 'John Doe', email: 'admin@westside.edu', status: 'Pending Setup', color: 'amber', students: '850', city: 'New York, USA' },
+    { id: 'VAN-505', name: 'Riverdale Academy', plan: 'Pro', cycle: 'Yearly', admin: 'Alice Smith', email: 'principal@riverdale.ca', status: 'Active', color: 'emerald', students: '2,100', city: 'Vancouver, CA' },
+    { id: 'TOK-101', name: 'Tokyo STEM School', plan: 'Enterprise', cycle: 'Yearly', admin: 'Kenji Sato', email: 'kenji@tokyostem.jp', status: 'Active', color: 'emerald', students: '3,200', city: 'Tokyo, JP' },
+    { id: 'PAR-888', name: 'Paris Arts Academy', plan: 'Pro', cycle: 'Monthly', admin: 'Marie Curie', email: 'marie@parisarts.fr', status: 'Maintenance', color: 'rose', students: '1,100', city: 'Paris, FR' },
+];
 
 export default function SchoolsList() {
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearchTerm = useDebounce(searchTerm, 350);
     const [filter, setFilter] = useState('All Status');
 
-    const schoolsData = [
-        { id: 'LDN-001', name: 'Springfield International', plan: 'Enterprise', cycle: 'Yearly', admin: 'Sarah Connor', email: 'sarah@springfield.edu', status: 'Active', color: 'emerald', students: '1,402', city: 'London, UK' },
-        { id: 'NYC-202', name: 'Westside High Tech', plan: 'Basic', cycle: 'Monthly', admin: 'John Doe', email: 'admin@westside.edu', status: 'Pending Setup', color: 'amber', students: '850', city: 'New York, USA' },
-        { id: 'VAN-505', name: 'Riverdale Academy', plan: 'Pro', cycle: 'Yearly', admin: 'Alice Smith', email: 'principal@riverdale.ca', status: 'Active', color: 'emerald', students: '2,100', city: 'Vancouver, CA' },
-        { id: 'TOK-101', name: 'Tokyo STEM School', plan: 'Enterprise', cycle: 'Yearly', admin: 'Kenji Sato', email: 'kenji@tokyostem.jp', status: 'Active', color: 'emerald', students: '3,200', city: 'Tokyo, JP' },
-        { id: 'PAR-888', name: 'Paris Arts Academy', plan: 'Pro', cycle: 'Monthly', admin: 'Marie Curie', email: 'marie@parisarts.fr', status: 'Maintenance', color: 'rose', students: '1,100', city: 'Paris, FR' },
-    ];
-
-    const filteredSchools = schoolsData.filter(school => {
-        const matchesSearch = school.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            school.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            school.admin.toLowerCase().includes(searchTerm.toLowerCase());
-        const matchesFilter = filter === 'All Status' || school.status === filter;
-        return matchesSearch && matchesFilter;
-    });
+    const filteredSchools = useMemo(() => {
+        const query = debouncedSearchTerm.trim().toLowerCase();
+        return SCHOOLS_DATA.filter(school => {
+            const matchesSearch = !query || school.name.toLowerCase().includes(query) ||
+                school.id.toLowerCase().includes(query) ||
+                school.admin.toLowerCase().includes(query);
+            const matchesFilter = filter === 'All Status' || school.status === filter;
+            return matchesSearch && matchesFilter;
+        });
+    }, [debouncedSearchTerm, filter]);
 
     return (
         <div className="space-y-8 animate-in fade-in duration-700 pb-10">
@@ -75,9 +81,34 @@ export default function SchoolsList() {
                 </div>
             </div>
 
-            {/* List Table */}
+            {/* List Table (Mobile Card View + Tablet Sticky Columns) */}
             <div className="bg-white dark:bg-card-dark rounded-3xl shadow-xl shadow-slate-200/50 dark:shadow-none border border-slate-200 dark:border-slate-700 overflow-hidden">
-                <div className="overflow-x-auto">
+                <ResponsiveDataView
+                    items={filteredSchools}
+                    className="p-4 md:p-0"
+                    emptyTitle="Koi school nahi mila"
+                    renderMobileCard={(school: any) => (
+                        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 shadow-sm">
+                            <div className="flex items-start justify-between gap-2">
+                                <div>
+                                    <p className="text-sm font-black text-slate-900 dark:text-white">{school.name}</p>
+                                    <p className="text-[11px] font-medium text-slate-400">{school.city} • {school.students} Users</p>
+                                </div>
+                                <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase ${
+                                    school.status === 'Active' ? 'bg-emerald-50 text-emerald-600' :
+                                    school.status === 'Pending Setup' ? 'bg-amber-50 text-amber-600' :
+                                    'bg-rose-50 text-rose-600'
+                                }`}>
+                                    {school.status}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                                <span className="font-bold text-indigo-600">{school.plan} ({school.cycle})</span>
+                                <span className="text-slate-500">{school.admin}</span>
+                            </div>
+                        </div>
+                    )}
+                >
                     <table className="w-full text-left">
                         <thead>
                             <tr className="bg-slate-50/50 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800">
@@ -153,7 +184,7 @@ export default function SchoolsList() {
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </ResponsiveDataView>
             </div>
         </div>
     );

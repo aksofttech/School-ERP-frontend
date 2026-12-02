@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
 import { 
     Users, 
     ShieldCheck, 
@@ -31,12 +32,16 @@ const staffData = [
 
 export default function StaffDashboard() {
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearchTerm = useDebounce(searchTerm, 350);
     const [filter, setFilter] = useState('All');
 
-    const filteredStaff = staffData.filter(staff =>
-        (filter === 'All' || staff.status === filter) &&
-        (staff.name.toLowerCase().includes(searchTerm.toLowerCase()) || staff.id.toLowerCase().includes(searchTerm.toLowerCase()))
-    );
+    const filteredStaff = useMemo(() => {
+        const query = debouncedSearchTerm.trim().toLowerCase();
+        return staffData.filter(staff =>
+            (filter === 'All' || staff.status === filter) &&
+            (!query || staff.name.toLowerCase().includes(query) || staff.id.toLowerCase().includes(query))
+        );
+    }, [filter, debouncedSearchTerm]);
 
     return (
         <AuthGuard>

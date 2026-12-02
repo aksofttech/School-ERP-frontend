@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import SuperAdminLayout from '@/components/layouts/SuperAdminLayout';
+import { useSetNavigation } from '@/contexts/NavigationContext';
 import { superAdminService } from '@/services/super-admin.service';
 import {
     Building2,
@@ -31,6 +32,18 @@ export default function SchoolDetailsPage() {
     const [school, setSchool] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<'overview' | 'teachers' | 'students' | 'classes'>('overview');
+
+    useSetNavigation(
+        school ? {
+            breadcrumbs: [
+                { label: 'Home', href: '/super-admin/dashboard' },
+                { label: 'Schools', href: '/super-admin/schools' },
+                { label: school.name || 'School Details' },
+            ],
+            backHref: '/super-admin/schools',
+        } : { backHref: '/super-admin/schools' },
+        [school]
+    );
 
     useEffect(() => {
         if (!id) return;

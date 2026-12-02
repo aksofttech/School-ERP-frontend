@@ -1,5 +1,5 @@
-import React from 'react';
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     FileText,
     Plus,
@@ -54,6 +54,8 @@ export default function HomeworkManagement() {
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<'matrix' | 'deploy'>('matrix');
     const [registering, setRegistering] = useState(false);
+    const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearchTerm = useDebounce(searchTerm, 350);
 
     const { classes, loading: classesLoading } = useClasses();
     const { subjects, loading: subjectsLoading } = useSubjects();
@@ -62,7 +64,7 @@ export default function HomeworkManagement() {
         resolver: zodResolver(homeworkSchema),
     });
 
-    const fetchHomeworks = async () => {
+    const fetchHomeworks = useCallback(async () => {
         setLoading(true);
         try {
             const data = await homeworkService.getAll();
@@ -72,11 +74,21 @@ export default function HomeworkManagement() {
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         fetchHomeworks();
-    }, []);
+    }, [fetchHomeworks]);
+
+    const filteredHomeworks = useMemo(() => {
+        const query = debouncedSearchTerm.trim().toLowerCase();
+        if (!query) return homeworks;
+        return homeworks.filter((hw) =>
+            (hw.title || '').toLowerCase().includes(query) ||
+            (hw.subjectId || '').toLowerCase().includes(query) ||
+            (hw.description || '').toLowerCase().includes(query)
+        );
+    }, [homeworks, debouncedSearchTerm]);
 
     const onDeploy = async (data: HomeworkFormValues) => {
         setRegistering(true);
@@ -199,6 +211,8 @@ export default function HomeworkManagement() {
                                     <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-primary transition-colors" size={20} />
                                     <input
                                         type="text"
+                                        value={searchTerm}
+                                        onChange={(e) => setSearchTerm(e.target.value)}
                                         placeholder="Search homework..."
                                         className="w-full bg-slate-50 dark:bg-slate-800/50 border-none rounded-2xl py-4 pl-14 pr-6 text-sm font-bold text-slate-900 dark:text-white outline-none ring-1 ring-slate-100 dark:ring-slate-800 focus:ring-2 focus:ring-primary transition-all"
                                     />
@@ -214,7 +228,7 @@ export default function HomeworkManagement() {
                                     Array.from({ length: 3 }).map((_, i) => (
                                         <Skeleton key={i} className="h-80 rounded-[3rem]" />
                                     ))
-                                ) : homeworks.length === 0 ? (
+                                ) : filteredHomeworks.length === 0 ? (
                                     <div className="col-span-full py-20 text-center bg-slate-50 dark:bg-slate-800/50 rounded-[3rem] border-4 border-dashed border-slate-100 dark:border-slate-800">
                                         <div className="flex flex-col items-center gap-4">
                                             <div className="size-20 rounded-full bg-white dark:bg-slate-900 shadow-sm flex items-center justify-center text-slate-200">
@@ -224,7 +238,7 @@ export default function HomeworkManagement() {
                                         </div>
                                     </div>
                                 ) : (
-                                    homeworks.map((hw) => (
+                                    filteredHomeworks.map((hw) => (
                                         <div key={hw.id} className="bg-white dark:bg-slate-900 rounded-[3rem] border-2 border-slate-50 dark:border-slate-800 p-8 space-y-8 hover:border-primary transition-all shadow-xl group cursor-pointer overflow-hidden relative">
                                             <div className="flex justify-between items-start relative z-10 text-left">
                                                 <div className="space-y-2">

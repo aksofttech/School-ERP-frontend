@@ -1,6 +1,10 @@
 import TeacherLayout from '@/components/layouts/TeacherLayout';
-import TeacherAssignments from '@/modules/teacher/assignments/TeacherAssignments';
+import dynamic from 'next/dynamic';
+import { PageLoadingFallback } from '@/components/ui/PageLoadingFallback';
 
+const TeacherAssignments = dynamic(() => import('@/modules/teacher/assignments/TeacherAssignments'), {
+  loading: () => <PageLoadingFallback />,
+});
 export default function AssignmentsPage() {
     return (
         <TeacherLayout>

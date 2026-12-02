@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     ShieldCheck,
     Layers,
@@ -28,6 +29,7 @@ import {
     Database
 } from 'lucide-react';
 import { superAdminService } from '@/services/super-admin.service';
+import Skeleton from '@/components/ui/Skeleton';
 import { toast } from 'react-hot-toast';
 
 export interface LicenseItem {
@@ -52,6 +54,7 @@ export default function LicenseManagement() {
     const [licenses, setLicenses] = useState<LicenseItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearchTerm = useDebounce(searchTerm, 400);
     const [filterType, setFilterType] = useState('All Assets');
     const [visibleKeys, setVisibleKeys] = useState<Record<string | number, boolean>>({});
     const [copiedKeyId, setCopiedKeyId] = useState<string | number | null>(null);
@@ -84,7 +87,7 @@ export default function LicenseManagement() {
         setIsLoading(true);
         try {
             const data = await superAdminService.getLicenses({
-                search: searchTerm,
+                search: debouncedSearchTerm,
                 plan: filterType !== 'All Assets' ? filterType : undefined
             });
             setLicenses(Array.isArray(data) ? data : []);
@@ -94,13 +97,10 @@ export default function LicenseManagement() {
         } finally {
             setIsLoading(false);
         }
-    }, [searchTerm, filterType]);
+    }, [debouncedSearchTerm, filterType]);
 
     useEffect(() => {
-        const timer = setTimeout(() => {
-            fetchLicenses();
-        }, 200);
-        return () => clearTimeout(timer);
+        fetchLicenses();
     }, [fetchLicenses]);
 
     // Toggle Key Visibility
@@ -418,9 +418,10 @@ export default function LicenseManagement() {
                 {/* Table */}
                 <div className="overflow-x-auto">
                     {isLoading ? (
-                        <div className="py-20 text-center space-y-3">
-                            <RefreshCw size={28} className="animate-spin text-indigo-600 mx-auto" />
-                            <p className="text-xs font-bold text-slate-500">Querying live licenses from Neon DB...</p>
+                        <div className="p-6 space-y-3">
+                            {[1, 2, 3, 4, 5].map((i) => (
+                                <Skeleton key={i} className="h-14 w-full rounded-xl" />
+                            ))}
                         </div>
                     ) : (
                         <table className="w-full text-left text-xs">

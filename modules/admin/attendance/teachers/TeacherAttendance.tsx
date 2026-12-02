@@ -1,12 +1,20 @@
-import React from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Head from 'next/head';
-import { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { teachersService } from '@/services/teachers.service';
 import { attendanceService } from '@/services/attendance.service';
+import { useDebounce } from '@/hooks/useDebounce';
+import { AvatarThumbnail } from '@/components/ui/OptimizedImage';
 import { Teacher } from '@/utils/types';
 import Skeleton from '@/components/ui/Skeleton';
+import type { VirtualizedListProps } from '@/components/ui/VirtualizedTable';
+
+const VirtualizedList = dynamic(
+  () => import('@/components/ui/VirtualizedTable').then((m) => m.VirtualizedList),
+  { ssr: false }
+) as React.ComponentType<VirtualizedListProps<Teacher>>;
 import {
   Plus,
   Search,
@@ -40,6 +48,7 @@ export default function TeacherAttendance() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearch = useDebounce(searchTerm, 350);
 
   const [attendanceMap, setAttendanceMap] = useState<Record<string, AttendanceStatus>>({});
 
@@ -66,20 +75,20 @@ export default function TeacherAttendance() {
     fetchTeachers();
   }, []);
 
-  const handleStatusChange = (teacherId: string, status: AttendanceStatus) => {
+  const handleStatusChange = useCallback((teacherId: string, status: AttendanceStatus) => {
     setAttendanceMap(prev => ({ ...prev, [teacherId]: status }));
-  };
+  }, []);
 
-  const handleMarkAll = (status: AttendanceStatus) => {
+  const handleMarkAll = useCallback((status: AttendanceStatus) => {
     const newMap: Record<string, AttendanceStatus> = {};
     teachers.forEach(teacher => {
       newMap[teacher.id] = status;
     });
     setAttendanceMap(newMap);
     toast.success(`Broadcasting ${status} status to all faculty deployments`);
-  };
+  }, [teachers]);
 
-  const handleSaveAttendance = async () => {
+  const handleSaveAttendance = useCallback(async () => {
     if (Object.keys(attendanceMap).length === 0) {
       toast.error('Faculty deployment data required');
       return;
@@ -104,12 +113,72 @@ export default function TeacherAttendance() {
     } finally {
       setSaving(false);
     }
-  };
+  }, [attendanceMap, attendanceDate]);
 
-  const filteredTeachers = (teachers || []).filter(t => t && t.id).filter(t =>
-    `${t?.firstName || ''} ${t?.lastName || ''}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    t?.employeeId?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredTeachers = useMemo(() => {
+    const q = debouncedSearch.toLowerCase();
+    return (teachers || []).filter(t => t && t.id).filter(t =>
+      !q ||
+      `${t?.firstName || ''} ${t?.lastName || ''}`.toLowerCase().includes(q) ||
+      t?.employeeId?.toLowerCase().includes(q)
+    );
+  }, [teachers, debouncedSearch]);
+
+  const renderTeacherRow = useCallback((teacher: Teacher, idx: number) => (
+    <div key={teacher.id} className="p-8 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-all flex items-center justify-between group border-b border-slate-50 dark:border-slate-800">
+      <div className="flex items-center gap-6">
+        <span className="text-xs font-black text-slate-100 dark:text-slate-800 italic group-hover:text-primary transition-colors">#{idx + 1}</span>
+        <div className="size-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 group-hover:bg-primary group-hover:text-white transition-all overflow-hidden">
+          <AvatarThumbnail
+            src={teacher?.profilePicture}
+            name={`${teacher?.firstName || ''} ${teacher?.lastName || ''}`}
+            size={56}
+          />
+        </div>
+        <div className="flex flex-col">
+          <p className="text-lg font-black text-slate-900 dark:text-white leading-none mb-1 group-hover:text-primary transition-colors">
+            {teacher?.firstName} {teacher?.lastName}
+          </p>
+          <div className="flex items-center gap-2">
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">{teacher?.designation || 'Faculty Resource'}</p>
+            <span className="size-1 bg-slate-200 dark:bg-slate-700 rounded-full" />
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">{teacher?.employeeId || 'N/A'}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex p-2 bg-slate-50 dark:bg-slate-800 rounded-3xl gap-1 border border-slate-200 dark:border-slate-700 shadow-inner">
+        <StatusButton
+          active={attendanceMap[teacher.id] === 'PRESENT'}
+          onClick={() => handleStatusChange(teacher.id, 'PRESENT')}
+          color="emerald"
+          icon={CheckCircle2}
+          label="P"
+        />
+        <StatusButton
+          active={attendanceMap[teacher.id] === 'ABSENT'}
+          onClick={() => handleStatusChange(teacher.id, 'ABSENT')}
+          color="rose"
+          icon={XCircle}
+          label="A"
+        />
+        <StatusButton
+          active={attendanceMap[teacher.id] === 'LATE'}
+          onClick={() => handleStatusChange(teacher.id, 'LATE')}
+          color="amber"
+          icon={Clock}
+          label="L"
+        />
+        <StatusButton
+          active={attendanceMap[teacher.id] === 'EXCUSED'}
+          onClick={() => handleStatusChange(teacher.id, 'EXCUSED')}
+          color="blue"
+          icon={UserX}
+          label="E"
+        />
+      </div>
+    </div>
+  ), [attendanceMap, handleStatusChange]);
 
   return (
       <>
@@ -234,66 +303,16 @@ export default function TeacherAttendance() {
               <div className="p-8 space-y-4">
                 {[1, 2, 3, 4, 5, 6].map(i => <Skeleton className="h-24 rounded-[2rem]" />)}
               </div>
+            ) : filteredTeachers.length >= 50 ? (
+              <VirtualizedList
+                items={filteredTeachers}
+                itemHeight={124}
+                height={560}
+                renderItem={renderTeacherRow}
+              />
             ) : filteredTeachers.length > 0 ? (
-              <div className="divide-y divide-slate-50 dark:divide-slate-800">
-                {(filteredTeachers || []).filter(t => t && t.id).map((teacher, idx) => (
-                  <div key={teacher.id} className="p-8 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-all flex items-center justify-between group">
-                    <div className="flex items-center gap-6">
-                      <span className="text-xs font-black text-slate-100 dark:text-slate-800 italic group-hover:text-primary transition-colors">#{idx + 1}</span>
-                      <div className="size-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 group-hover:bg-primary group-hover:text-white transition-all overflow-hidden">
-                        {teacher?.profilePicture ? (
-                          <img src={teacher.profilePicture} className="size-full object-cover" alt="" />
-                        ) : (
-                          <span className="font-black">
-                            {String(teacher?.firstName || '').charAt(0)}
-                            {String(teacher?.lastName || '').charAt(0)}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-col">
-                        <p className="text-lg font-black text-slate-900 dark:text-white leading-none mb-1 group-hover:text-primary transition-colors">
-                          {teacher?.firstName} {teacher?.lastName}
-                        </p>
-                        <div className="flex items-center gap-2">
-                          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">{teacher?.designation || 'Faculty Resource'}</p>
-                          <span className="size-1 bg-slate-200 dark:bg-slate-700 rounded-full" />
-                          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">{teacher?.employeeId || 'N/A'}</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex p-2 bg-slate-50 dark:bg-slate-800 rounded-3xl gap-1 border border-slate-200 dark:border-slate-700 shadow-inner">
-                      <StatusButton
-                        active={attendanceMap[teacher.id] === 'PRESENT'}
-                        onClick={() => handleStatusChange(teacher.id, 'PRESENT')}
-                        color="emerald"
-                        icon={CheckCircle2}
-                        label="P"
-                      />
-                      <StatusButton
-                        active={attendanceMap[teacher.id] === 'ABSENT'}
-                        onClick={() => handleStatusChange(teacher.id, 'ABSENT')}
-                        color="rose"
-                        icon={XCircle}
-                        label="A"
-                      />
-                      <StatusButton
-                        active={attendanceMap[teacher.id] === 'LATE'}
-                        onClick={() => handleStatusChange(teacher.id, 'LATE')}
-                        color="amber"
-                        icon={Clock}
-                        label="L"
-                      />
-                      <StatusButton
-                        active={attendanceMap[teacher.id] === 'EXCUSED'}
-                        onClick={() => handleStatusChange(teacher.id, 'EXCUSED')}
-                        color="blue"
-                        icon={UserX}
-                        label="E"
-                      />
-                    </div>
-                  </div>
-                ))}
+              <div>
+                {filteredTeachers.map((teacher, idx) => renderTeacherRow(teacher, idx))}
               </div>
             ) : (
               <div className="p-20 flex flex-col items-center text-center space-y-8">

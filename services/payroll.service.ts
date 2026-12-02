@@ -71,14 +71,20 @@ export interface DisburseSalaryPayload {
 }
 
 class PayrollService {
-  async getDashboard(params?: { month?: string; status?: string; search?: string }): Promise<PayrollDashboardData> {
-    const response: any = await apiClient.get<PayrollDashboardData>(API_ENDPOINTS.PAYROLL, { params });
-    return response.data || response;
+  async getDashboard(params?: { month?: string; status?: string; search?: string; page?: number; limit?: number }): Promise<PayrollDashboardData> {
+    const safeParams = params
+      ? { ...params, limit: params.limit ? Math.min(Number(params.limit), 50) : 50 }
+      : { limit: 50 };
+    const response: any = await apiClient.get<PayrollDashboardData>(API_ENDPOINTS.PAYROLL, { params: safeParams });
+    return response;
   }
 
-  async getStaffList(): Promise<StaffMemberOption[]> {
-    const response: any = await apiClient.get<StaffMemberOption[]>(`${API_ENDPOINTS.PAYROLL}/staff`);
-    return response.data || response;
+  async getStaffList(params?: { page?: number; limit?: number }): Promise<StaffMemberOption[]> {
+    const safeLimit = Math.min(Number(params?.limit) || 50, 50);
+    const response: any = await apiClient.get<any>(`${API_ENDPOINTS.PAYROLL}/staff`, {
+      params: { page: params?.page || 1, limit: safeLimit },
+    });
+    return (Array.isArray(response) ? response : response?.data) || [];
   }
 
   async disburse(payload: DisburseSalaryPayload): Promise<StaffPaymentRecord> {

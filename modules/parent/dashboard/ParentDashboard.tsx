@@ -122,26 +122,23 @@ export default function ParentDashboard() {
 
     if (loading || contextLoading) {
         return (
-            <ParentLayout>
-                <div className="space-y-6 p-4">
-                    <Skeleton className="h-28 w-full rounded-3xl" />
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        {Array.from({ length: 4 }).map((_, i) => (
-                            <Skeleton key={i} className="h-32 rounded-3xl" />
-                        ))}
-                    </div>
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        <Skeleton className="lg:col-span-2 h-96 rounded-3xl" />
-                        <Skeleton className="h-96 rounded-3xl" />
-                    </div>
+            <div className="space-y-6 p-4">
+                <Skeleton className="h-28 w-full rounded-3xl" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {Array.from({ length: 4 }).map((_, i) => (
+                        <Skeleton key={i} className="h-32 rounded-3xl" />
+                    ))}
                 </div>
-            </ParentLayout>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <Skeleton className="lg:col-span-2 h-96 rounded-3xl" />
+                    <Skeleton className="h-96 rounded-3xl" />
+                </div>
+            </div>
         );
     }
 
     return (
-        <ParentLayout>
-            <div className="space-y-8 animate-in fade-in duration-500 pb-16">
+        <div className="space-y-8 animate-in fade-in duration-500 pb-16">
                 {/* Header Banner */}
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                     <div>
@@ -899,7 +896,6 @@ export default function ParentDashboard() {
                     </div>
                 )}
             </div>
-        </ParentLayout>
     );
 }
 

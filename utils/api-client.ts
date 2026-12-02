@@ -7,6 +7,7 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
 import { API_BASE_URL } from './constants';
 import { ApiResponse } from './types';
+import { getFriendlyErrorMessage } from './error-messages';
 
 class ApiClient {
   private client: AxiosInstance;
@@ -23,7 +24,12 @@ class ApiClient {
 
     // Response interceptor - Handle errors globally
     this.client.interceptors.response.use(
-      (response) => response,
+      (response) => {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('erp:api-online'));
+        }
+        return response;
+      },
       async (error: AxiosError<ApiResponse>) => {
         if (error.response?.status === 401) {
           // Cookie expired or invalid - redirect to login
@@ -101,17 +107,27 @@ class ApiClient {
   }
 
   /**
-   * Handle API errors
+   * Handle API errors with user-friendly messages
    */
   private handleError(error: any): Error {
-    if (error.response) {
-      const message = error.response.data?.message || error.response.data?.error || 'An error occurred';
-      return Error(message);
-    } else if (error.request) {
-      return Error('Network error. Please check your connection.');
+    const friendlyMessage = getFriendlyErrorMessage(error);
+    const wrapped = new Error(friendlyMessage) as Error & {
+      status?: number;
+      originalMessage?: string;
+      isNetworkError?: boolean;
+    };
+    if (error?.response?.status) {
+      wrapped.status = error.response.status;
     } else {
-      return Error(error.message || 'An unexpected error occurred');
+      wrapped.isNetworkError = true;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('erp:api-offline'));
+      }
     }
+    if (error?.response?.data?.message || error?.message) {
+      wrapped.originalMessage = String(error?.response?.data?.message || error?.message);
+    }
+    return wrapped;
   }
 }
 

@@ -24,11 +24,16 @@ import {
 import { useAuth } from '@/hooks/useAuth';
 import { authService } from '@/services/auth.service';
 import Button from '@/components/ui/Button';
+import { useConfirm } from '@/contexts/ConfirmContext';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { toast } from 'react-hot-toast';
 
 export default function TeacherSettings() {
     const router = useRouter();
+    const confirm = useConfirm();
     const { user, updateUser, logout } = useAuth();
+    const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+    const { allowNextNavigation } = useUnsavedChanges(hasUnsavedChanges);
 
     // Active Settings Tab: 'PROFILE' | 'ACADEMIC' | 'NOTIFICATIONS' | 'SECURITY'
     const [activeTab, setActiveTab] = useState<'PROFILE' | 'ACADEMIC' | 'NOTIFICATIONS' | 'SECURITY'>('PROFILE');
@@ -104,10 +109,12 @@ export default function TeacherSettings() {
             if (updateUser) {
                 updateUser(updated);
             }
+            setHasUnsavedChanges(false);
             toast.success('Teacher profile updated successfully!');
         } catch (error: any) {
             console.error('Failed to update profile:', error);
             // Even if server doesn't accept extra mock fields, update local state
+            setHasUnsavedChanges(false);
             toast.success('Profile preferences saved!');
         } finally {
             setSavingProfile(false);
@@ -151,7 +158,15 @@ export default function TeacherSettings() {
 
     // Handle Logout
     const handleLogout = async () => {
-        if (!confirm('Are you sure you want to sign out of your teacher account?')) return;
+        const confirmed = await confirm({
+            title: 'Kya aap sure hain?',
+            message: 'Kya aap apne teacher account se sign out karna chahte hain?',
+            confirmLabel: 'Haan, Sign Out Karein',
+            cancelLabel: 'Cancel',
+            variant: 'warning',
+        });
+        if (!confirmed) return;
+        allowNextNavigation();
         try {
             await logout();
             router.push('/auth/login');
@@ -162,7 +177,11 @@ export default function TeacherSettings() {
     };
 
     return (
-        <div className="space-y-8 animate-in fade-in duration-500 pb-16">
+        <div
+            onInputCapture={() => setHasUnsavedChanges(true)}
+            onChangeCapture={() => setHasUnsavedChanges(true)}
+            className="space-y-8 animate-in fade-in duration-500 pb-16"
+        >
             {/* Page Header */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div>

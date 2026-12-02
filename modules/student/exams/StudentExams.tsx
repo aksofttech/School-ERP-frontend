@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     Plus,
     Search,
@@ -27,6 +28,8 @@ import { toast } from 'react-hot-toast';
 export default function StudentExams() {
     const [exams, setExams] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [searchQuery, setSearchQuery] = useState('');
+    const debouncedSearch = useDebounce(searchQuery, 350);
 
     useEffect(() => {
         const fetchExams = async () => {
@@ -41,6 +44,15 @@ export default function StudentExams() {
         };
         fetchExams();
     }, []);
+
+    const filteredExams = useMemo(() => {
+        const q = debouncedSearch.trim().toLowerCase();
+        if (!q) return exams;
+        return exams.filter(exam =>
+            (exam.name || '').toLowerCase().includes(q) ||
+            (exam.subject?.name || '').toLowerCase().includes(q)
+        );
+    }, [exams, debouncedSearch]);
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500 pb-12">
@@ -93,6 +105,8 @@ export default function StudentExams() {
                                 <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-primary transition-colors" />
                                 <input
                                     type="text"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
                                     placeholder="Search Exam..."
                                     className="bg-slate-50 dark:bg-slate-800/50 border-none rounded-2xl py-3 pl-12 pr-6 text-xs font-bold text-slate-900 dark:text-white outline-none ring-1 ring-slate-100 dark:ring-slate-800 focus:ring-2 focus:ring-primary transition-all shadow-inner"
                                 />
@@ -111,8 +125,8 @@ export default function StudentExams() {
                                 <div key={i} className="h-40 rounded-[2.5rem] bg-slate-50 dark:bg-slate-800/50 animate-pulse" />
                             ))
                         ) : (
-                            exams.length > 0 ? (
-                                exams.map((exam) => (
+                            filteredExams.length > 0 ? (
+                                filteredExams.map((exam) => (
                                     <div key={exam.id} className="relative group overflow-hidden bg-white dark:bg-slate-900 border-2 border-slate-100 dark:border-slate-800 rounded-[2.5rem] p-8 hover:border-primary/30 transition-all hover:shadow-2xl hover:-translate-y-1">
                                         <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity">
                                             <GraduationCap size={80} className="text-primary" />

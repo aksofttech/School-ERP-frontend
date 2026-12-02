@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Head from 'next/head';
-import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { useStudent } from '@/hooks/useStudent';
+import { useSetNavigation } from '@/contexts/NavigationContext';
 import Skeleton from '@/components/ui/Skeleton';
+import { SectionLoadingFallback } from '@/components/ui/PageLoadingFallback';
 import {
   Fingerprint,
   School,
@@ -25,6 +27,19 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 
+const StudentAcademicTab = dynamic(() => import('./tabs/StudentAcademicTab'), {
+  loading: () => <SectionLoadingFallback />,
+});
+const StudentParentTab = dynamic(() => import('./tabs/StudentParentTab'), {
+  loading: () => <SectionLoadingFallback />,
+});
+const StudentArchivesTab = dynamic(() => import('./tabs/StudentArchivesTab'), {
+  loading: () => <SectionLoadingFallback />,
+});
+const StudentLedgerTab = dynamic(() => import('./tabs/StudentLedgerTab'), {
+  loading: () => <SectionLoadingFallback />,
+});
+
 const tabs = [
   { id: 'identity', label: 'Personal Details', icon: Fingerprint },
   { id: 'academic', label: 'Academic Details', icon: School },
@@ -38,6 +53,24 @@ export default function StudentProfile() {
   const { id } = router.query;
   const { student, documents, loading, error, refetch } = useStudent(id);
   const [activeTab, setActiveTab] = useState('identity');
+
+  useSetNavigation(
+    student ? {
+      breadcrumbs: [
+        { label: 'Home', href: '/admin/dashboard' },
+        { label: 'Students', href: '/admin/students' },
+        ...(student.class?.name
+          ? [{ label: student.class.name, href: student.classId ? `/admin/students?classId=${student.classId}` : '/admin/classes' }]
+          : []),
+        { label: `${student.firstName || ''} ${student.lastName || ''}`.trim() || 'Student Profile' },
+      ],
+      quickActions: [
+        { label: 'Edit Student', href: `/admin/students/edit/${student.id}`, variant: 'primary' },
+        { label: 'All Students', href: '/admin/students', variant: 'secondary' },
+      ],
+    } : {},
+    [student]
+  );
 
   const handleDownload = (doc: any) => {
     if (!doc.s3Url) return;
@@ -203,173 +236,15 @@ export default function StudentProfile() {
               </div>
             )}
 
-            {activeTab === 'academic' && (
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2.5rem] p-10 lg:p-12 shadow-sm space-y-12">
-                <div className="flex items-center gap-4">
-                  <div className="p-3 rounded-2xl bg-sky-500/10 text-sky-500">
-                    <School size={24} />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">Academic Details</h3>
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Class and Enrollment</p>
-                  </div>
-                </div>
+            {activeTab === 'academic' && <StudentAcademicTab student={student} />}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-                  <div className="p-8 rounded-[2rem] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 space-y-6">
-                    <div className="flex items-center gap-2">
-                      <div className="size-8 rounded-lg bg-white dark:bg-slate-900 flex items-center justify-center text-primary shadow-sm">
-                        <Award size={16} />
-                      </div>
-                      <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Active Enrollment</span>
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-2xl font-black text-slate-900 dark:text-white">{student?.class?.name || 'Class not assigned'}</p>
-                      <p className="text-xs font-bold text-slate-400 italic">Confirmed class placement.</p>
-                    </div>
-                  </div>
-
-                  <div className="p-8 rounded-[2rem] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 space-y-6">
-                    <div className="flex items-center gap-2">
-                      <div className="size-8 rounded-lg bg-white dark:bg-slate-900 flex items-center justify-center text-sky-500 shadow-sm">
-                        <Clock size={16} />
-                      </div>
-                      <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Registration Date</span>
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-2xl font-black text-slate-900 dark:text-white">{student?.createdAt ? format(new Date(student.createdAt), 'MMMM d, yyyy') : 'Unknown'}</p>
-                      <p className="text-xs font-bold text-slate-400 italic">Date student was added.</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {activeTab === 'parent' && (
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2.5rem] p-10 lg:p-12 shadow-sm space-y-12">
-                <div className="flex items-center gap-4">
-                  <div className="p-3 rounded-2xl bg-indigo-500/10 text-indigo-500">
-                    <Users size={24} />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">Parent Information</h3>
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Family Contact Details</p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                  {student?.parents && student.parents.length > 0 ? (
-                    student.parents.map((parent: any) => (
-                      <div key={parent.id} className="p-8 rounded-[2rem] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 space-y-6">
-                        <div className="flex items-center gap-4">
-                          <div className="size-14 rounded-2xl bg-indigo-500 text-white flex items-center justify-center font-black text-lg">
-                            {parent.user?.firstName?.[0]}{parent.user?.lastName?.[0]}
-                          </div>
-                          <div>
-                            <p className="text-lg font-black text-slate-900 dark:text-white">{parent.user?.firstName} {parent.user?.lastName}</p>
-                            <p className="text-[10px] font-black text-indigo-500 uppercase tracking-widest">Primary Parent</p>
-                          </div>
-                        </div>
-                        <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-700">
-                          <div className="grid grid-cols-2 gap-4">
-                            <div>
-                              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">Father's Name</span>
-                              <span className="text-sm font-bold text-slate-900 dark:text-white">{parent.fatherName || 'N/A'}</span>
-                            </div>
-                            <div>
-                              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">Mother's Name</span>
-                              <span className="text-sm font-bold text-slate-900 dark:text-white">{parent.motherName || 'N/A'}</span>
-                            </div>
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Email</span>
-                            <span className="text-sm font-bold text-slate-900 dark:text-white">{parent.user?.email}</span>
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Mobile (Primary)</span>
-                            <span className="text-sm font-bold text-slate-900 dark:text-white">{parent.user?.phone || 'N/A'}</span>
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Mobile (Secondary)</span>
-                            <span className="text-sm font-bold text-slate-900 dark:text-white">{parent.secondaryPhone || 'N/A'}</span>
-                          </div>
-                          <div className="pt-2">
-                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">Permanent Address</span>
-                            <span className="text-sm font-bold text-slate-900 dark:text-white leading-relaxed">{parent.address || 'N/A'}</span>
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="col-span-2 p-16 text-center border-4 border-dashed border-slate-100 dark:border-slate-800 rounded-[3rem] space-y-4">
-                      <Users size={48} className="mx-auto text-slate-200" />
-                      <div className="space-y-1">
-                        <p className="text-sm font-black text-slate-800 dark:text-slate-200">No Parent Linked</p>
-                        <p className="text-xs font-bold text-slate-400 italic">No parent record is currently associated with this student profile.</p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
+            {activeTab === 'parent' && <StudentParentTab parents={student?.parents} />}
 
             {activeTab === 'archives' && (
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2.5rem] p-10 lg:p-12 shadow-sm space-y-10">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-4">
-                    <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-500">
-                      <FileText size={24} />
-                    </div>
-                    <div>
-                      <h3 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">Identity & Archives</h3>
-                      <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Verification Documents</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {documents && documents.length > 0 ? (
-                    documents.map((doc: any) => (
-                      <div key={doc.id} className="p-6 rounded-3xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 flex items-center justify-between group hover:border-primary/30 transition-all">
-                        <div className="flex items-center gap-4">
-                          <div className="p-3 bg-white dark:bg-slate-900 rounded-2xl shadow-sm text-slate-400 group-hover:text-primary transition-colors">
-                            <FileText size={20} />
-                          </div>
-                          <div>
-                            <p className="text-sm font-black text-slate-900 dark:text-white leading-none mb-1">{doc.fileName}</p>
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{doc.documentType}</p>
-                          </div>
-                        </div>
-                        <button 
-                          onClick={() => handleDownload(doc)}
-                          className="p-3 rounded-xl bg-white dark:bg-slate-900 text-slate-400 hover:text-primary hover:shadow-lg transition-all border border-slate-200 dark:border-slate-800"
-                        >
-                          <Clock size={16} />
-                        </button>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="col-span-2 p-16 text-center border-4 border-dashed border-slate-100 dark:border-slate-800 rounded-[3rem] space-y-4">
-                      <FileText size={48} className="mx-auto text-slate-200" />
-                      <div className="space-y-1">
-                        <p className="text-sm font-black text-slate-800 dark:text-slate-200">No Documents Found</p>
-                        <p className="text-xs font-bold text-slate-400 italic">This student record has no associated digital identity assets.</p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
+              <StudentArchivesTab documents={documents} onDownload={handleDownload} />
             )}
 
-            {activeTab === 'ledger' && (
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2.5rem] p-10 lg:p-12 shadow-sm flex flex-col items-center justify-center min-h-[400px]">
-                <div className="h-20 w-20 rounded-[2rem] bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mb-6">
-                  <AlertCircle size={40} />
-                </div>
-                <h3 className="text-xl font-black text-slate-900 dark:text-white mb-2 uppercase tracking-widest">Locked</h3>
-                <p className="text-slate-500 dark:text-slate-400 text-center max-w-xs font-medium italic">Information for the Fees section is currently being updated.</p>
-              </div>
-            )}
+            {activeTab === 'ledger' && <StudentLedgerTab />}
           </div>
         </div>
       </div>

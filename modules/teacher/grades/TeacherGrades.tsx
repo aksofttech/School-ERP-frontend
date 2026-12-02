@@ -1,5 +1,13 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
+import { useDebounce } from '@/hooks/useDebounce';
+import type { VirtualizedListProps } from '@/components/ui/VirtualizedTable';
+
+const VirtualizedList = dynamic(
+    () => import('@/components/ui/VirtualizedTable').then((m) => m.VirtualizedList),
+    { ssr: false }
+) as React.ComponentType<VirtualizedListProps<any>>;
 import {
     Search,
     BookOpen,
@@ -29,6 +37,12 @@ import { classesService } from '@/services/classes.service';
 import Button from '@/components/ui/Button';
 import Skeleton from '@/components/ui/Skeleton';
 import { Badge } from '@/components/ui/Badge';
+import ResponsiveDataView from '@/components/ui/ResponsiveTable';
+import DraftStatusBanner from '@/components/ui/DraftStatusBanner';
+import { InfoTooltip } from '@/components/ui/Tooltip';
+import { useAutoSaveDraft } from '@/hooks/useAutoSaveDraft';
+import { useOfflineQueue } from '@/contexts/OfflineQueueContext';
+import { isOfflineOrNetworkError } from '@/utils/offline-queue';
 import { toast } from 'react-hot-toast';
 
 export default function TeacherGrades() {
@@ -68,6 +82,23 @@ export default function TeacherGrades() {
     const [loadingStudents, setLoadingStudents] = useState(false);
     const [saving, setSaving] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const debouncedSearchQuery = useDebounce(searchQuery, 350);
+    const { isOnline, enqueueMutation } = useOfflineQueue();
+
+    const batchDraft = useAutoSaveDraft<Record<string, number>>({
+        draftKey: `teacher-grades:${selectedClassId || 'none'}:${batchExamId || 'none'}`,
+        data: batchMarks,
+        enabled: step === 2 && viewMode === 'BATCH_EXAM' && Boolean(batchExamId),
+        intervalMs: 5000,
+        isEmpty: (m) => Object.keys(m).length === 0,
+    });
+
+    const handleRestoreBatchDraft = () => {
+        const draft = batchDraft.consumeDraft();
+        if (!draft) return;
+        setBatchMarks((prev) => ({ ...prev, ...draft }));
+        toast.success('Marks draft restore kar diya gaya!');
+    };
 
     // Fetch Classes and Exams on mount
     useEffect(() => {
@@ -102,11 +133,8 @@ export default function TeacherGrades() {
     const loadInitialData = async () => {
         setLoadingClasses(true);
         try {
-            const [classesRes, examsRes] = await Promise.all([
-                classesService.getAll(),
-                examsService.getExams()
-            ]);
-
+            // Progressive Loading Stage 1 (Critical): fetch classes immediately so UI becomes interactive right away
+            const classesRes = await classesService.getAll();
             const rawClasses = Array.isArray(classesRes) ? classesRes : [];
             const sortedClasses = [...rawClasses].sort((a, b) => {
                 const getWeight = (name: string) => {
@@ -117,28 +145,40 @@ export default function TeacherGrades() {
             });
             setClasses(sortedClasses);
 
+            const counts: Record<string, number> = {};
+            const classesWithoutCount = sortedClasses.filter((cls) => {
+                if (typeof cls._count?.students === 'number') {
+                    counts[cls.id] = cls._count.students;
+                    return false;
+                }
+                return true;
+            });
+            setClassStudentCounts(counts);
+            setLoadingClasses(false);
+
+            // Progressive Loading Stage 2 (Secondary): load exams and any missing counts in background
+            const [examsRes] = await Promise.all([
+                examsService.getExams(),
+                classesWithoutCount.length > 0
+                    ? Promise.all(
+                        classesWithoutCount.map(async (cls) => {
+                            try {
+                                const stRes = await studentsService.getByClass(cls.id);
+                                const list = Array.isArray(stRes) ? stRes : ((stRes as any)?.students || []);
+                                setClassStudentCounts((prev) => ({ ...prev, [cls.id]: list.length }));
+                            } catch {
+                                setClassStudentCounts((prev) => ({ ...prev, [cls.id]: 0 }));
+                            }
+                        })
+                    )
+                    : Promise.resolve(),
+            ]);
+
             const examList = Array.isArray(examsRes) ? examsRes : (examsRes?.data || []);
             setExams(examList);
-
-            // Fetch student counts for each class
-            const counts: Record<string, number> = {};
-            await Promise.all(
-                sortedClasses.map(async (cls) => {
-                    try {
-                        const stRes = await studentsService.getByClass(cls.id);
-                        const list = Array.isArray(stRes) ? stRes : ((stRes as any)?.students || []);
-                        counts[cls.id] = list.length;
-                    } catch {
-                        counts[cls.id] = 0;
-                    }
-                })
-            );
-            setClassStudentCounts(counts);
-
         } catch (error) {
             console.error('Failed to load initial grades data:', error);
-            toast.error('Failed to load classes.');
-        } finally {
+            toast.error('Classes load karne mein dikkat aayi.');
             setLoadingClasses(false);
         }
     };
@@ -231,24 +271,25 @@ export default function TeacherGrades() {
         return selectedClass?.sections || [];
     }, [selectedClass]);
 
-    // Filter students by section and search query
+    // Filter students by section and debounced search query
     const filteredStudents = useMemo(() => {
+        const query = debouncedSearchQuery.toLowerCase();
         return students.filter(st => {
             const matchesSection =
                 selectedSectionId === 'ALL' ||
                 st.sectionId === selectedSectionId ||
                 st.section?.id === selectedSectionId;
 
+            if (!matchesSection) return false;
+            if (!query) return true;
+
             const fullName = `${st.user?.firstName || st.firstName || ''} ${st.user?.lastName || st.lastName || ''}`.toLowerCase();
             const roll = String(st.rollNumber || '').toLowerCase();
             const admission = (st.admissionNo || '').toLowerCase();
-            const query = searchQuery.toLowerCase();
 
-            const matchesSearch = fullName.includes(query) || roll.includes(query) || admission.includes(query);
-
-            return matchesSection && matchesSearch;
+            return fullName.includes(query) || roll.includes(query) || admission.includes(query);
         });
-    }, [students, selectedSectionId, searchQuery]);
+    }, [students, selectedSectionId, debouncedSearchQuery]);
 
     // Exams for selected class
     const selectedClassExams = useMemo(() => {
@@ -354,13 +395,24 @@ export default function TeacherGrades() {
             return;
         }
 
+        const payload = Object.entries(batchMarks).map(([studentId, marks]) => ({
+            studentId,
+            marks: Number(marks)
+        }));
+
+        if (!isOnline) {
+            enqueueMutation(
+                'MARKS_SAVE',
+                `Exam Marks (${payload.length} students)`,
+                { examId: batchExamId, marks: payload },
+                { deduplicateKey: `marks:${batchExamId}` },
+            );
+            batchDraft.clearDraft();
+            return;
+        }
+
         setSaving(true);
         try {
-            const payload = Object.entries(batchMarks).map(([studentId, marks]) => ({
-                studentId,
-                marks: Number(marks)
-            }));
-
             await examsService.saveMarks(batchExamId, payload);
 
             // Update allExamMarks
@@ -369,9 +421,20 @@ export default function TeacherGrades() {
                 [batchExamId]: { ...batchMarks }
             }));
 
+            batchDraft.clearDraft();
             toast.success(`Successfully saved marks for ${payload.length} students!`);
         } catch (error: any) {
             console.error(error);
+            if (isOfflineOrNetworkError(error)) {
+                enqueueMutation(
+                    'MARKS_SAVE',
+                    `Exam Marks (${payload.length} students)`,
+                    { examId: batchExamId, marks: payload },
+                    { deduplicateKey: `marks:${batchExamId}` },
+                );
+                batchDraft.clearDraft();
+                return;
+            }
             toast.error(error.message || 'Failed to save student marks.');
         } finally {
             setSaving(false);
@@ -440,8 +503,9 @@ export default function TeacherGrades() {
                         </span>
                         <span className="text-xs text-slate-400 font-medium">• Academic Year 2026-27</span>
                     </div>
-                    <h1 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+                    <h1 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
                         Student Marks Entry
+                        <InfoTooltip text="Student-wise ya Batch Exam mode se marks enter karein. Unsaved marks browser mein auto-save rehte hain." />
                     </h1>
                     <p className="text-sm font-medium text-slate-500 mt-1">
                         {step === 1 && 'Step 1: Select a class and section to open the student roster.'}
@@ -704,6 +768,54 @@ export default function TeacherGrades() {
                                         <h3 className="text-sm font-bold text-slate-800 dark:text-white">No students found</h3>
                                         <p className="text-xs text-slate-500 mt-1">No enrolled students in this class section.</p>
                                     </div>
+                                ) : filteredStudents.length >= 50 ? (
+                                    <VirtualizedList
+                                        items={filteredStudents}
+                                        itemHeight={128}
+                                        height={560}
+                                        renderItem={(student) => {
+                                            const stId = student.id || student._id;
+                                            const firstName = student.user?.firstName || student.firstName || 'Student';
+                                            const lastName = student.user?.lastName || student.lastName || '';
+                                            const fullName = `${firstName} ${lastName}`.trim();
+                                            const rollNo = student.rollNumber || '—';
+
+                                            let gradedExamsCount = 0;
+                                            selectedClassExams.forEach(ex => {
+                                                if (allExamMarks[ex.id] && allExamMarks[ex.id][stId] !== undefined) {
+                                                    gradedExamsCount++;
+                                                }
+                                            });
+                                            const totalExams = selectedClassExams.length;
+                                            const isComplete = totalExams > 0 && gradedExamsCount === totalExams;
+
+                                            return (
+                                                <div
+                                                    key={stId}
+                                                    onClick={() => handleSelectStudent(student)}
+                                                    className="group bg-slate-50/70 dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800 p-5 rounded-2xl border-2 border-slate-200/70 dark:border-slate-800 hover:border-primary/50 hover:shadow-lg transition-all cursor-pointer flex items-center justify-between gap-4"
+                                                >
+                                                    <div className="flex items-center gap-3.5 min-w-0">
+                                                        <div className="size-11 rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-black text-sm uppercase shrink-0">
+                                                            {firstName.charAt(0)}
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <h4 className="text-sm font-black text-slate-900 dark:text-white truncate">{fullName}</h4>
+                                                            <p className="text-[11px] text-slate-500 font-semibold truncate">Roll #{rollNo} • Adm: {student.admissionNo || 'N/A'}</p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-4 shrink-0">
+                                                        <span className={`text-[11px] font-bold ${isComplete ? 'text-emerald-600' : gradedExamsCount > 0 ? 'text-indigo-600' : 'text-amber-500'}`}>
+                                                            {isComplete ? `All ${totalExams} Graded` : `${gradedExamsCount}/${totalExams} Graded`}
+                                                        </span>
+                                                        <span className="text-[11px] font-black text-primary uppercase tracking-wider flex items-center gap-1">
+                                                            Enter Marks <ArrowRight size={13} />
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            );
+                                        }}
+                                    />
                                 ) : (
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                         {filteredStudents.map((student) => {
@@ -819,8 +931,67 @@ export default function TeacherGrades() {
                                     )}
                                 </div>
 
-                                {/* Batch Table */}
-                                <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+                                <DraftStatusBanner
+                                    hasSavedDraft={batchDraft.hasSavedDraft}
+                                    draftSavedAt={batchDraft.draftSavedAt}
+                                    lastSavedAt={batchDraft.lastSavedAt}
+                                    onRestore={handleRestoreBatchDraft}
+                                    onDiscard={batchDraft.clearDraft}
+                                    label="Is exam ke marks ka unsaved draft mila"
+                                />
+
+                                {/* Batch Table (Mobile Card View + Tablet Sticky Columns) */}
+                                <ResponsiveDataView
+                                    items={filteredStudents}
+                                    className="rounded-2xl md:border md:border-slate-200 md:dark:border-slate-800"
+                                    emptyTitle="Koi student nahi mila"
+                                    renderMobileCard={(st) => {
+                                        const stId = st.id || st._id;
+                                        const fullName = `${st.user?.firstName || st.firstName || ''} ${st.user?.lastName || st.lastName || ''}`.trim();
+                                        const mark = batchMarks[stId];
+                                        const maxMarks = selectedBatchExam?.totalMarks || 100;
+                                        const passMarks = selectedBatchExam?.passingMarks || 40;
+                                        const pct = mark !== undefined ? Math.round((mark / maxMarks) * 100) : null;
+                                        const isPass = mark !== undefined && mark >= passMarks;
+
+                                        return (
+                                            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 shadow-sm">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div>
+                                                        <p className="text-sm font-black text-slate-900 dark:text-white">{fullName}</p>
+                                                        <p className="text-[11px] font-bold text-slate-400">
+                                                            Roll #{st.rollNumber || '—'} {pct !== null ? `• ${pct}%` : ''}
+                                                        </p>
+                                                    </div>
+                                                    {mark !== undefined ? (
+                                                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+                                                            isPass ? 'bg-emerald-500/10 text-emerald-600' : 'bg-rose-500/10 text-rose-600'
+                                                        }`}>
+                                                            {isPass ? 'Passed' : 'Needs Revision'}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-[11px] font-semibold text-slate-400">Unmarked</span>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                                    <span className="text-xs font-bold text-slate-500">Marks Entered</span>
+                                                    <div className="flex items-center gap-2">
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            max={maxMarks}
+                                                            value={mark !== undefined ? mark : ''}
+                                                            onChange={(e) => handleBatchMarkChange(stId, e.target.value)}
+                                                            placeholder="0"
+                                                            className="w-20 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl py-1.5 px-3 text-xs font-black text-slate-900 dark:text-white text-center outline-none focus:ring-2 focus:ring-primary/40"
+                                                        />
+                                                        <span className="text-xs font-semibold text-slate-400">/ {maxMarks}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    }}
+                                >
                                     <table className="w-full text-left text-xs">
                                         <thead className="bg-slate-100/70 dark:bg-slate-800/60 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
                                             <tr>
@@ -892,7 +1063,7 @@ export default function TeacherGrades() {
                                             })}
                                         </tbody>
                                     </table>
-                                </div>
+                                </ResponsiveDataView>
                             </div>
                         )}
                     </div>

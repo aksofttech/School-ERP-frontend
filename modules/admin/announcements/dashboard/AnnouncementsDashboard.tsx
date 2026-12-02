@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Head from 'next/head';
+import { useDebounce } from '@/hooks/useDebounce';
 import AuthGuard from '@/components/guards/AuthGuard';
 import RoleGuard from '@/components/guards/RoleGuard';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { USER_ROLES } from '@/utils/role-config';
 import { communicationService } from '@/services/communication.service';
 import { apiClient } from '@/utils/api-client';
+import { useConfirm } from '@/contexts/ConfirmContext';
 import { toast } from 'react-hot-toast';
 import {
     Plus,
@@ -33,9 +35,11 @@ import {
 import Button from '@/components/ui/Button';
 
 export default function AnnouncementsDashboard() {
+    const confirm = useConfirm();
     const [announcements, setAnnouncements] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearch = useDebounce(searchTerm, 350);
     const [selectedAudience, setSelectedAudience] = useState<string>('ALL');
     const [readingNotice, setReadingNotice] = useState<any>(null);
     const [editingNotice, setEditingNotice] = useState<any>(null);
@@ -125,23 +129,37 @@ export default function AnnouncementsDashboard() {
     };
 
     const handleDelete = async (id: string) => {
-        if (!window.confirm('Are you sure you want to delete this announcement? This action cannot be undone.')) return;
+        const confirmed = await confirm({
+            title: 'Kya aap sure hain?',
+            message: 'Kya aap is announcement ko delete karna chahte hain? Yeh action undo nahi ho sakta.',
+            confirmLabel: 'Haan, Delete Karein',
+            cancelLabel: 'Cancel',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
+        const previousAnnouncements = announcements;
+        const previousReading = readingNotice;
+        setAnnouncements((prev) => prev.filter((item) => item.id !== id));
+        if (readingNotice?.id === id) setReadingNotice(null);
+
         try {
             await apiClient.delete(`/communication/notices/${id}`);
-            toast.success('Announcement deleted');
-            if (readingNotice?.id === id) setReadingNotice(null);
-            fetchAnnouncements();
-        } catch (error) {
-            toast.error('Failed to delete announcement');
+            toast.success('Announcement delete ho gaya.');
+        } catch (error: any) {
+            setAnnouncements(previousAnnouncements);
+            setReadingNotice(previousReading);
+            toast.error(error?.message || 'Announcement delete karne mein dikkat aayi.');
         }
     };
 
-    // Filter announcements based on search and audience tab
+    // Filter announcements based on debounced search and audience tab
     const filteredAnnouncements = useMemo(() => {
+        const q = debouncedSearch.toLowerCase();
         return announcements.filter((item) => {
             const matchesSearch =
-                item.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                item.content?.toLowerCase().includes(searchTerm.toLowerCase());
+                !q ||
+                item.title?.toLowerCase().includes(q) ||
+                item.content?.toLowerCase().includes(q);
 
             if (!matchesSearch) return false;
 
@@ -151,13 +169,29 @@ export default function AnnouncementsDashboard() {
             if (selectedAudience === 'TEACHERS') return item.audience === 'TEACHERS' || item.audience === 'ALL';
             return item.audience === selectedAudience;
         });
-    }, [announcements, searchTerm, selectedAudience]);
+    }, [announcements, debouncedSearch, selectedAudience]);
 
-    // Computed counts
-    const totalNotices = announcements.length;
-    const studentNotices = announcements.filter((a) => a.audience === 'STUDENTS' || a.audience === 'ALL').length;
-    const parentNotices = announcements.filter((a) => a.audience === 'PARENTS' || a.audience === 'ALL').length;
-    const facultyNotices = announcements.filter((a) => a.audience === 'TEACHERS' || a.audience === 'ALL').length;
+    // Computed counts (memoized in a single pass)
+    const { totalNotices, studentNotices, parentNotices, facultyNotices } = useMemo(() => {
+        let student = 0;
+        let parent = 0;
+        let faculty = 0;
+        for (const a of announcements) {
+            if (a.audience === 'ALL') {
+                student += 1;
+                parent += 1;
+                faculty += 1;
+            } else if (a.audience === 'STUDENTS') student += 1;
+            else if (a.audience === 'PARENTS') parent += 1;
+            else if (a.audience === 'TEACHERS') faculty += 1;
+        }
+        return {
+            totalNotices: announcements.length,
+            studentNotices: student,
+            parentNotices: parent,
+            facultyNotices: faculty,
+        };
+    }, [announcements]);
 
     const getAudienceBadge = (audience: string) => {
         switch (audience) {

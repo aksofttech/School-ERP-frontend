@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   GraduationCap,
   Users,
@@ -23,6 +23,7 @@ import {
 import Link from 'next/link';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import StatCard from '@/components/ui/StatCard';
+import Skeleton from '@/components/ui/Skeleton';
 import { useStats } from '@/hooks/useStats';
 import { useTransport } from '@/hooks/useTransport';
 
@@ -99,28 +100,48 @@ function getActivityMeta(action: string) {
 
 export default function AdminDashboard() {
   const { stats, loading } = useStats();
-  const { vehicles, fetchVehicles } = useTransport();
+  const { vehicles, loading: vehiclesLoading, fetchVehicles } = useTransport();
 
+  // Progressive Loading: fetch secondary transport fleet data after primary stats start/resolve
   useEffect(() => {
-    fetchVehicles();
-  }, [fetchVehicles]);
+    if (!loading) {
+      fetchVehicles();
+    }
+  }, [loading, fetchVehicles]);
 
   // Combined vehicle list
-  const activeVehicles = (stats?.vehicles && stats.vehicles.length > 0)
-    ? stats.vehicles
-    : (vehicles && vehicles.length > 0)
-    ? vehicles
-    : [];
+  const activeVehicles = useMemo(() => {
+    if (stats?.vehicles && stats.vehicles.length > 0) return stats.vehicles;
+    if (vehicles && vehicles.length > 0) return vehicles;
+    return [];
+  }, [stats?.vehicles, vehicles]);
 
-  const totalVehiclesCount = stats?.statistics?.totalVehicles || activeVehicles.length || 0;
-  const totalFleetCapacity = stats?.statistics?.totalCapacity || activeVehicles.reduce((acc: number, v: any) => acc + (v.capacity || 0), 0);
+  const totalVehiclesCount = useMemo(
+    () => stats?.statistics?.totalVehicles || activeVehicles.length || 0,
+    [stats?.statistics?.totalVehicles, activeVehicles.length]
+  );
+
+  const totalFleetCapacity = useMemo(
+    () =>
+      stats?.statistics?.totalCapacity ||
+      activeVehicles.reduce((acc: number, v: any) => acc + (v.capacity || 0), 0),
+    [stats?.statistics?.totalCapacity, activeVehicles]
+  );
 
   // Weekly attendance calculations
-  const attendanceHistory = stats?.attendanceHistory || [];
-  const activeAttendanceDays = attendanceHistory.filter((e: any) => (e.total && e.total > 0) || e.percentage > 0);
-  const avgWeeklyAttendance = activeAttendanceDays.length > 0
-    ? Math.round(activeAttendanceDays.reduce((sum: number, e: any) => sum + (e.percentage || 0), 0) / activeAttendanceDays.length)
-    : (stats?.statistics?.todayAttendance || 0);
+  const attendanceHistory = useMemo(() => stats?.attendanceHistory || [], [stats?.attendanceHistory]);
+
+  const avgWeeklyAttendance = useMemo(() => {
+    const activeAttendanceDays = attendanceHistory.filter(
+      (e: any) => (e.total && e.total > 0) || e.percentage > 0
+    );
+    return activeAttendanceDays.length > 0
+      ? Math.round(
+          activeAttendanceDays.reduce((sum: number, e: any) => sum + (e.percentage || 0), 0) /
+            activeAttendanceDays.length
+        )
+      : (stats?.statistics?.todayAttendance || 0);
+  }, [attendanceHistory, stats?.statistics?.todayAttendance]);
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-12">
@@ -153,49 +174,57 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
-        <StatCard
-          title="Total Users"
-          value={stats?.statistics?.totalUsers || '0'}
-          icon={<Users size={24} />}
-          trend="Stable"
-          trendType="neutral"
-          color="orange"
-        />
-        <StatCard
-          title="Total Students"
-          value={stats?.statistics?.totalStudents || '0'}
-          icon={<GraduationCap size={24} />}
-          trend="+4.2%"
-          trendType="up"
-          color="indigo"
-        />
-        <StatCard
-          title="Total Teachers"
-          value={stats?.statistics?.totalTeachers || '0'}
-          icon={<Users size={24} />}
-          trend="+2"
-          trendType="neutral"
-          color="blue"
-        />
-        <StatCard
-          title="Active Classes"
-          value={stats?.statistics?.activeClasses || '0'}
-          icon={<UserCheck size={24} />}
-          trend="+12%"
-          trendType="up"
-          color="purple"
-        />
-        <StatCard
-          title="Daily Attendance"
-          value={`${stats?.statistics?.todayAttendance || 0}%`}
-          icon={<CreditCard size={24} />}
-          trend={stats?.statistics?.todayAttendance >= 90 ? '+5.4%' : 'Target 95%'}
-          trendType={stats?.statistics?.todayAttendance >= 90 ? 'up' : 'neutral'}
-          color="emerald"
-        />
-      </div>
+      {/* Stats Grid (Critical Data First with Skeleton Placeholders) */}
+      {loading && !stats ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <Skeleton key={i} className="h-32 w-full rounded-2xl" />
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+          <StatCard
+            title="Total Users"
+            value={stats?.statistics?.totalUsers || '0'}
+            icon={<Users size={24} />}
+            trend="Stable"
+            trendType="neutral"
+            color="orange"
+          />
+          <StatCard
+            title="Total Students"
+            value={stats?.statistics?.totalStudents || '0'}
+            icon={<GraduationCap size={24} />}
+            trend="+4.2%"
+            trendType="up"
+            color="indigo"
+          />
+          <StatCard
+            title="Total Teachers"
+            value={stats?.statistics?.totalTeachers || '0'}
+            icon={<Users size={24} />}
+            trend="+2"
+            trendType="neutral"
+            color="blue"
+          />
+          <StatCard
+            title="Active Classes"
+            value={stats?.statistics?.activeClasses || '0'}
+            icon={<UserCheck size={24} />}
+            trend="+12%"
+            trendType="up"
+            color="purple"
+          />
+          <StatCard
+            title="Daily Attendance"
+            value={`${stats?.statistics?.todayAttendance || 0}%`}
+            icon={<CreditCard size={24} />}
+            trend={stats?.statistics?.todayAttendance >= 90 ? '+5.4%' : 'Target 95%'}
+            trendType={stats?.statistics?.todayAttendance >= 90 ? 'up' : 'neutral'}
+            color="emerald"
+          />
+        </div>
+      )}
 
       {/* Main Content Grid: Attendance & Recent Updates */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -468,7 +497,13 @@ export default function AdminDashboard() {
             <span className="text-xs font-bold text-slate-500">Showing {activeVehicles.length} vehicles</span>
           </div>
 
-          {activeVehicles.length > 0 ? (
+          {vehiclesLoading && activeVehicles.length === 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-32 w-full rounded-xl" />
+              ))}
+            </div>
+          ) : activeVehicles.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {activeVehicles.map((vehicle: any, idx: number) => (
                 <div

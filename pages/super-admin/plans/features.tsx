@@ -29,9 +29,14 @@ export default function PlanFeatures() {
   if (loading) {
     return (
       <SuperAdminLayout>
-        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-          <div className="h-12 w-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div>
-          <p className="text-xs font-black uppercase tracking-[0.2em] text-slate-400">Synchronizing Vault...</p>
+        <div className="space-y-6 animate-pulse p-2">
+          <div className="h-8 w-56 bg-slate-200 dark:bg-slate-800 rounded-xl" />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-36 bg-slate-200 dark:bg-slate-800 rounded-3xl" />
+            ))}
+          </div>
+          <div className="h-72 bg-slate-200 dark:bg-slate-800 rounded-3xl" />
         </div>
       </SuperAdminLayout>
     );

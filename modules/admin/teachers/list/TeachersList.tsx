@@ -1,11 +1,16 @@
-import React from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Head from 'next/head';
-import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { useTeachers } from '@/hooks/useTeachers';
+import { useDebounce } from '@/hooks/useDebounce';
+import { AvatarThumbnail } from '@/components/ui/OptimizedImage';
 import { teachersService } from '@/services/teachers.service';
 import Skeleton from '@/components/ui/Skeleton';
+import EmptyState from '@/components/ui/EmptyState';
+import ResponsiveDataView from '@/components/ui/ResponsiveTable';
+import { useConfirm } from '@/contexts/ConfirmContext';
+import { toast } from 'react-hot-toast';
 import {
     Users,
     Plus,
@@ -20,12 +25,15 @@ import {
     ShieldCheck,
     AlertCircle,
     Clock,
-    Briefcase
+    Briefcase,
+    FileSpreadsheet
 } from 'lucide-react';
 
 export default function TeachersList() {
     const router = useRouter();
+    const confirm = useConfirm();
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearch = useDebounce(searchTerm, 400);
     const {
         teachers,
         loading,
@@ -38,22 +46,32 @@ export default function TeachersList() {
         refetch
     } = useTeachers();
 
-    const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
-        setSearchTerm(e.target.value);
-        const timeoutId = setTimeout(() => setSearch(e.target.value), 500);
-        return () => clearTimeout(timeoutId);
-    };
+    useEffect(() => {
+        setSearch(debouncedSearch);
+    }, [debouncedSearch, setSearch]);
 
-    const handleDelete = async (id: string, name: string) => {
-        if (confirm(`Are you sure you want to terminate the contract and remove record for ${name}?`)) {
+    const handleSearch = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+        setSearchTerm(e.target.value);
+    }, []);
+
+    const handleDelete = useCallback(async (id: string, name: string) => {
+        const confirmed = await confirm({
+            title: 'Kya aap sure hain?',
+            message: `Kya aap teacher ${name} ka record delete karna chahte hain?`,
+            confirmLabel: 'Haan, Delete Karein',
+            cancelLabel: 'Cancel',
+            variant: 'danger',
+        });
+        if (confirmed) {
             try {
                 await teachersService.delete(id);
+                toast.success(`${name} ka teacher record remove ho gaya.`);
                 refetch();
             } catch (err: any) {
-                alert(err.message || 'Failed to remove teacher record.');
+                toast.error(err.message || 'Teacher record delete karne mein dikkat aayi.');
             }
         }
-    };
+    }, [confirm, refetch]);
 
     return (
       <>
@@ -72,7 +90,14 @@ export default function TeachersList() {
                     <h1 className="text-4xl font-black text-slate-900 dark:text-white tracking-tight">Teachers List</h1>
                     <p className="text-slate-500 dark:text-slate-400 font-medium italic">Full list of all teachers in the school.</p>
                 </div>
-                <div className="flex gap-4">
+                <div className="flex flex-wrap gap-3">
+                    <button
+                        onClick={() => router.push('/admin/teachers/bulk-import')}
+                        className="px-6 py-4 bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 rounded-2xl font-black text-sm hover:border-primary hover:text-primary transition-all flex items-center gap-2"
+                    >
+                        <FileSpreadsheet size={18} />
+                        Bulk Import Excel/CSV
+                    </button>
                     <button
                         onClick={() => router.push('/admin/teachers/add')}
                         className="px-8 py-4 bg-primary text-white rounded-2xl font-black text-sm shadow-xl shadow-primary/20 hover:-translate-y-1 active:scale-95 transition-all flex items-center gap-2"
@@ -132,9 +157,57 @@ export default function TeachersList() {
                 </div>
             )}
 
-            {/* Results Grid - Using a Table for Teachers but with Premium Styling */}
+            {/* Results - Mobile Cards + Tablet Sticky + Desktop Table */}
             <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-                <div className="overflow-x-auto overflow-y-hidden custom-scrollbar">
+                <ResponsiveDataView
+                    items={teachers}
+                    isLoading={loading}
+                    className="p-4 md:p-0"
+                    emptyTitle="Koi teacher record nahi mila"
+                    renderMobileCard={(teacher) => (
+                        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 shadow-sm">
+                            <div className="flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className="size-11 rounded-xl overflow-hidden border border-slate-100 dark:border-slate-700 shrink-0">
+                                        <AvatarThumbnail
+                                            src={(teacher as any).profilePicture || (teacher as any).avatar}
+                                            name={`${teacher.firstName || ''} ${teacher.lastName || ''}`}
+                                            size={44}
+                                        />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="font-black text-sm text-slate-900 dark:text-white truncate">
+                                            {teacher.firstName} {teacher.lastName}
+                                        </p>
+                                        <p className="text-[11px] text-slate-500 truncate">
+                                            {teacher.department || 'Not Assigned'} • {teacher.designation || 'Teacher'}
+                                        </p>
+                                    </div>
+                                </div>
+                                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 text-[10px] font-black uppercase shrink-0">
+                                    Active
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                                <span className="text-slate-500 truncate">{teacher.phone || teacher.email || 'No contact'}</span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                        onClick={() => router.push(`/admin/teachers/edit/${teacher.id}`)}
+                                        className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-200 text-xs font-bold"
+                                    >
+                                        Edit
+                                    </button>
+                                    <button
+                                        onClick={() => handleDelete(teacher.id, `${teacher.firstName} ${teacher.lastName}`)}
+                                        className="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-600 text-xs font-bold"
+                                    >
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                >
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20">
@@ -162,7 +235,11 @@ export default function TeachersList() {
                                         <td className="px-8 py-6 whitespace-nowrap">
                                             <div className="flex items-center gap-4">
                                                 <div className="size-14 rounded-2xl bg-white dark:bg-slate-800 border-2 border-slate-100 dark:border-slate-700 flex items-center justify-center font-black text-slate-400 text-lg group-hover:border-primary transition-colors shadow-sm overflow-hidden">
-                                                    {teacher.firstName.charAt(0)}{teacher.lastName.charAt(0)}
+                                                    <AvatarThumbnail
+                                                        src={(teacher as any).profilePicture || (teacher as any).avatar}
+                                                        name={`${teacher.firstName || ''} ${teacher.lastName || ''}`}
+                                                        size={56}
+                                                    />
                                                 </div>
                                                 <div>
                                                     <p className="font-black text-slate-900 dark:text-white text-base leading-tight">
@@ -230,7 +307,7 @@ export default function TeachersList() {
                             )}
                         </tbody>
                     </table>
-                </div>
+                </ResponsiveDataView>
 
                 {/* Dynamic Pagination */}
                 <div className="px-8 py-8 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-6">
@@ -260,20 +337,21 @@ export default function TeachersList() {
             </div>
 
             {!loading && teachers.length === 0 && (
-                <div className="mt-10 p-20 bg-slate-50 dark:bg-slate-800/10 rounded-[3rem] border-4 border-dashed border-slate-100 dark:border-slate-800 flex flex-col items-center justify-center text-center space-y-6">
-                    <div className="size-24 rounded-[2.5rem] bg-white dark:bg-slate-800 flex items-center justify-center text-slate-200 shadow-xl shadow-primary/5">
-                        <Search size={48} />
-                    </div>
-                    <div className="space-y-2">
-                        <h3 className="text-2xl font-black text-slate-900 dark:text-white tracking-widest uppercase">No Teachers Found</h3>
-                        <p className="text-slate-500 italic max-w-sm">We couldn't find any teachers matching your current search filters.</p>
-                    </div>
-                    <button
-                        onClick={() => { setSearch(''); setSearchTerm(''); }}
-                        className="px-8 py-4 bg-primary text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl shadow-primary/20"
-                    >
-                        Clear Filters
-                    </button>
+                <div className="mt-10 bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-100 dark:border-slate-800 shadow-sm">
+                    <EmptyState
+                        variant="teachers"
+                        title="Koi teacher nahi mila"
+                        message="Current search filter se koi teacher match nahi hua. Filter clear karke ya naya teacher add karke dekhein."
+                        actionLabel={searchTerm ? 'Clear Search Filter' : 'Add New Teacher'}
+                        onAction={() => {
+                            if (searchTerm) {
+                                setSearch('');
+                                setSearchTerm('');
+                            } else {
+                                router.push('/admin/teachers/add');
+                            }
+                        }}
+                    />
                 </div>
             )}
         

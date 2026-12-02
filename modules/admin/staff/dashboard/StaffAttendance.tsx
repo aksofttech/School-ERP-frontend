@@ -1,5 +1,5 @@
-import React from 'react';
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     UserCheck,
     Plus,
@@ -41,8 +41,10 @@ export default function StaffAttendance() {
     const [attendance, setAttendance] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [date, setDate] = useState(new Date().toISOString().substring(0, 10));
+    const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearchTerm = useDebounce(searchTerm, 350);
 
-    const fetchAttendance = async () => {
+    const fetchAttendance = useCallback(async () => {
         setLoading(true);
         try {
             const data = await attendanceService.getTeacherAttendance({ date });
@@ -53,13 +55,25 @@ export default function StaffAttendance() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [date]);
 
     useEffect(() => {
         fetchAttendance();
-    }, [date]);
+    }, [fetchAttendance]);
 
-    const onMark = async (staffId: string, status: string) => {
+    const filteredAttendance = useMemo(() => {
+        const query = debouncedSearchTerm.trim().toLowerCase();
+        return (attendance || []).filter((att) => {
+            if (!att || !(att.teacherId || att.id)) return false;
+            if (!query) return true;
+            return (
+                String(att.teacherName || '').toLowerCase().includes(query) ||
+                String(att.teacherId || '').toLowerCase().includes(query)
+            );
+        });
+    }, [attendance, debouncedSearchTerm]);
+
+    const onMark = useCallback(async (staffId: string, status: string) => {
         try {
             await attendanceService.markTeacherAttendance({ teacherId: staffId, status, date });
             toast.success('Attendance marked successfully.');
@@ -67,7 +81,7 @@ export default function StaffAttendance() {
         } catch (error: any) {
             toast.error(error.message || 'Failed to mark attendance');
         }
-    };
+    }, [date, fetchAttendance]);
 
     return (
         <AuthGuard>
@@ -106,6 +120,8 @@ export default function StaffAttendance() {
                             <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-primary transition-colors" size={20} />
                             <input
                                 type="text"
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
                                 placeholder="Search name or ID..."
                                 className="w-full bg-slate-50 dark:bg-slate-800/50 border-none rounded-2xl py-4 pl-14 pr-6 text-sm font-bold text-slate-900 dark:text-white outline-none ring-1 ring-slate-100 dark:ring-slate-800 focus:ring-2 focus:ring-primary transition-all"
                             />
@@ -142,12 +158,12 @@ export default function StaffAttendance() {
                                             <td className="px-10 py-6"><Skeleton className="h-10 w-48 mx-auto rounded-xl" /></td>
                                         </tr>
                                     ))
-                                ) : attendance.length === 0 ? (
+                                ) : filteredAttendance.length === 0 ? (
                                     <tr>
                                         <td colSpan={4} className="py-20 text-center italic text-slate-400 text-xs font-black uppercase tracking-widest">No records found.</td>
                                     </tr>
                                 ) : (
-                                    (attendance || []).filter(att => att && (att.teacherId || att.id)).map((att) => (
+                                    filteredAttendance.map((att) => (
                                         <tr key={att.id || att.teacherId} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors group">
                                             <td className="px-10 py-6 text-left">
                                                 <div className="flex items-center gap-3">

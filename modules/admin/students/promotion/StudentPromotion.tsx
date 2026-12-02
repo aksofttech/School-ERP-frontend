@@ -1,12 +1,19 @@
-import React from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Head from 'next/head';
-import { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { useClasses } from '@/hooks/useClasses';
 import { useStudents } from '@/hooks/useStudents';
 import { studentsService } from '@/services/students.service';
 import Skeleton from '@/components/ui/Skeleton';
+import type { Student } from '@/utils/types';
+import type { VirtualizedListProps } from '@/components/ui/VirtualizedTable';
+
+const VirtualizedList = dynamic(
+  () => import('@/components/ui/VirtualizedTable').then((m) => m.VirtualizedList),
+  { ssr: false }
+) as React.ComponentType<VirtualizedListProps<Student>>;
 import {
   Bolt,
   ChevronsDownUp,
@@ -31,8 +38,10 @@ export default function StudentPromotion() {
   const [isPromoting, setIsPromoting] = useState(false);
   const [status, setStatus] = useState<{ type: 'success' | 'error', message: string } | null>(null);
 
-  // Fetch students for the source class
-  const { students, loading: studentsLoading, setFilter } = useStudents({ page: 1, limit: 100 });
+  // Fetch students for the source class (supports up to 2000 for virtualized promotion lists)
+  const { students, loading: studentsLoading, setFilter } = useStudents({ page: 1, limit: 2000 });
+
+  const selectedStudentSet = useMemo(() => new Set(selectedStudentIds), [selectedStudentIds]);
 
   useEffect(() => {
     if (sourceClassId) {
@@ -40,21 +49,21 @@ export default function StudentPromotion() {
     }
   }, [sourceClassId, setFilter]);
 
-  const handleSelectAll = () => {
+  const handleSelectAll = useCallback(() => {
     if (selectedStudentIds.length === students.length) {
       setSelectedStudentIds([]);
     } else {
       setSelectedStudentIds(students.map(s => s.id));
     }
-  };
+  }, [selectedStudentIds.length, students]);
 
-  const handleSelectStudent = (id: string) => {
+  const handleSelectStudent = useCallback((id: string) => {
     setSelectedStudentIds(prev =>
       prev.includes(id) ? prev.filter(sid => sid !== id) : [...prev, id]
     );
-  };
+  }, []);
 
-  const executePromotion = async () => {
+  const executePromotion = useCallback(async () => {
     if (!selectedStudentIds.length || !targetClassId) return;
 
     setIsPromoting(true);
@@ -71,7 +80,7 @@ export default function StudentPromotion() {
     } finally {
       setIsPromoting(false);
     }
-  };
+  }, [selectedStudentIds, targetClassId, router]);
 
   return (
       <>
@@ -214,13 +223,16 @@ export default function StudentPromotion() {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {[1, 2, 3, 4, 5, 6].map(i => <Skeleton key={i} className="h-24 w-full rounded-2xl" />)}
               </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {students.map(student => (
+            ) : students.length >= 50 ? (
+              <VirtualizedList
+                items={students}
+                itemHeight={96}
+                height={520}
+                renderItem={(student) => (
                   <button
                     key={student.id}
                     onClick={() => handleSelectStudent(student.id)}
-                    className={`flex items-center gap-4 p-5 rounded-3xl border-2 transition-all text-left ${selectedStudentIds.includes(student.id)
+                    className={`w-full flex items-center gap-4 p-5 rounded-3xl border-2 transition-all text-left ${selectedStudentSet.has(student.id)
                       ? 'bg-primary/5 border-primary shadow-xl shadow-primary/5'
                       : 'bg-white dark:bg-slate-900 border-slate-50 dark:border-slate-800 hover:border-primary/30'
                       }`}
@@ -230,13 +242,40 @@ export default function StudentPromotion() {
                     </div>
                     <div className="flex-1 overflow-hidden">
                       <p className="text-sm font-black text-slate-900 dark:text-white truncate">{student.firstName} {student.lastName}</p>
-                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{student.admissionNumber}</p>
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{(student as any).admissionNumber || student.rollNumber}</p>
                     </div>
-                    <div className={`size-6 rounded-lg border-2 flex items-center justify-center transition-all ${selectedStudentIds.includes(student.id)
+                    <div className={`size-6 rounded-lg border-2 flex items-center justify-center transition-all ${selectedStudentSet.has(student.id)
                       ? 'bg-primary border-primary text-white'
                       : 'border-slate-200 dark:border-slate-700'
                       }`}>
-                      {selectedStudentIds.includes(student.id) && <CheckCircle2 size={14} />}
+                      {selectedStudentSet.has(student.id) && <CheckCircle2 size={14} />}
+                    </div>
+                  </button>
+                )}
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {students.map(student => (
+                  <button
+                    key={student.id}
+                    onClick={() => handleSelectStudent(student.id)}
+                    className={`flex items-center gap-4 p-5 rounded-3xl border-2 transition-all text-left ${selectedStudentSet.has(student.id)
+                      ? 'bg-primary/5 border-primary shadow-xl shadow-primary/5'
+                      : 'bg-white dark:bg-slate-900 border-slate-50 dark:border-slate-800 hover:border-primary/30'
+                      }`}
+                  >
+                    <div className="size-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center font-black text-slate-400 shadow-sm">
+                      {student.firstName.charAt(0)}{student.lastName.charAt(0)}
+                    </div>
+                    <div className="flex-1 overflow-hidden">
+                      <p className="text-sm font-black text-slate-900 dark:text-white truncate">{student.firstName} {student.lastName}</p>
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{(student as any).admissionNumber || student.rollNumber}</p>
+                    </div>
+                    <div className={`size-6 rounded-lg border-2 flex items-center justify-center transition-all ${selectedStudentSet.has(student.id)
+                      ? 'bg-primary border-primary text-white'
+                      : 'border-slate-200 dark:border-slate-700'
+                      }`}>
+                      {selectedStudentSet.has(student.id) && <CheckCircle2 size={14} />}
                     </div>
                   </button>
                 ))}

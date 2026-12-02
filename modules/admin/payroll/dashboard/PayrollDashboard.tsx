@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
   Banknote,
   Plus,
@@ -25,6 +26,8 @@ import {
 } from 'lucide-react';
 import { payrollService, StaffPaymentRecord, StaffMemberOption } from '@/services/payroll.service';
 import Button from '@/components/ui/Button';
+import Skeleton from '@/components/ui/Skeleton';
+import EmptyState from '@/components/ui/EmptyState';
 import { Badge } from '@/components/ui/Badge';
 import { toast } from 'react-hot-toast';
 
@@ -67,14 +70,16 @@ export default function PayrollDashboard() {
   const [newTxnId, setNewTxnId] = useState('');
   const [newRemarks, setNewRemarks] = useState('');
 
+  const debouncedSearchQuery = useDebounce(searchQuery, 400);
+
   // Fetch Payroll Data
-  const fetchPayroll = async () => {
+  const fetchPayroll = useCallback(async () => {
     try {
       setLoading(true);
       const res = await payrollService.getDashboard({
         month: selectedMonth === 'all' ? undefined : selectedMonth,
         status: selectedStatus === 'all' ? undefined : selectedStatus,
-        search: searchQuery.trim() || undefined,
+        search: debouncedSearchQuery.trim() || undefined,
       });
 
       setPayments(res.payments || []);
@@ -93,10 +98,10 @@ export default function PayrollDashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedMonth, selectedStatus, debouncedSearchQuery]);
 
   // Fetch Staff List for Disbursal modal
-  const fetchStaffList = async () => {
+  const fetchStaffList = useCallback(async () => {
     try {
       const staff = await payrollService.getStaffList();
       setStaffOptions(staff);
@@ -109,15 +114,15 @@ export default function PayrollDashboard() {
     } catch (err) {
       console.error('Failed to load staff members:', err);
     }
-  };
+  }, [newStaffId]);
 
   useEffect(() => {
     fetchPayroll();
-  }, [selectedMonth, selectedStatus]);
+  }, [fetchPayroll]);
 
   useEffect(() => {
     fetchStaffList();
-  }, []);
+  }, [fetchStaffList]);
 
   // When staff selection changes in Add modal, update default values
   const handleStaffSelect = (staffId: string) => {
@@ -186,10 +191,10 @@ export default function PayrollDashboard() {
     }
   };
 
-  // Filtered payments by search query
+  // Filtered payments by debounced search query
   const filteredPayments = useMemo(() => {
-    if (!searchQuery.trim()) return payments;
-    const q = searchQuery.toLowerCase().trim();
+    if (!debouncedSearchQuery.trim()) return payments;
+    const q = debouncedSearchQuery.toLowerCase().trim();
     return payments.filter((p) => {
       const name = `${p.staff.firstName} ${p.staff.lastName}`.toLowerCase();
       const email = p.staff.email.toLowerCase();
@@ -197,7 +202,7 @@ export default function PayrollDashboard() {
       const method = (p.paymentMethod || '').toLowerCase();
       return name.includes(q) || email.includes(q) || txn.includes(q) || method.includes(q);
     });
-  }, [payments, searchQuery]);
+  }, [payments, debouncedSearchQuery]);
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-16">
@@ -374,20 +379,17 @@ export default function PayrollDashboard() {
         {/* Table */}
         <div className="overflow-x-auto">
           {loading ? (
-            <div className="py-20 flex flex-col items-center justify-center text-slate-400 gap-3">
-              <RefreshCw size={32} className="animate-spin text-primary" />
-              <p className="text-sm font-medium">Loading staff payments data...</p>
+            <div className="p-6 space-y-3">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <Skeleton key={i} className="h-14 w-full rounded-xl" />
+              ))}
             </div>
           ) : filteredPayments.length === 0 ? (
-            <div className="py-16 text-center text-slate-400">
-              <Banknote size={40} className="mx-auto mb-3 opacity-30" />
-              <p className="text-base font-semibold text-slate-600 dark:text-slate-300">
-                No salary records found
-              </p>
-              <p className="text-xs text-slate-400 mt-1">
-                Try selecting a different month or create a new salary disbursal above.
-              </p>
-            </div>
+            <EmptyState
+              variant="fees"
+              title="Koi salary record nahi mila"
+              message="Dusra month select karein ya naya salary payment record banayein."
+            />
           ) : (
             <table className="w-full text-left border-collapse">
               <thead>

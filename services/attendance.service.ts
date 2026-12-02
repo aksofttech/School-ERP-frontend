@@ -24,15 +24,15 @@ class AttendanceService {
   async getStudentAttendance(params: any) {
     let queryParams: any = {};
     if (typeof params === 'string') {
-      queryParams = { studentId: params, limit: 100 };
+      queryParams = { studentId: params, limit: 50 };
     } else if (params && typeof params === 'object') {
-      const { studentId, classId, date, startDate, endDate, limit = 100, page = 1 } = params;
+      const { studentId, classId, date, startDate, endDate, limit = 50, page = 1 } = params;
       queryParams = {
         studentId,
         classId,
         startDate: startDate || date,
         endDate: endDate || date,
-        limit,
+        limit: Math.min(Number(limit) || 50, 50),
         page,
       };
       Object.keys(queryParams).forEach(key => queryParams[key] === undefined && delete queryParams[key]);

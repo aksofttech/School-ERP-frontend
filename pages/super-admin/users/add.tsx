@@ -1,11 +1,37 @@
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { useState } from 'react';
+import { useState, useRef, useCallback, ChangeEvent } from 'react';
 import SuperAdminLayout from '@/components/layouts/SuperAdminLayout';
+import { OptimizedImage } from '@/components/ui/OptimizedImage';
+import { convertImageToWebP } from '@/utils/image-optimizer';
+import { validateUploadFile } from '@/utils/validation';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
+import { toast } from 'react-hot-toast';
 
 export default function AddUser() {
     const router = useRouter();
     const [loading, setLoading] = useState(false);
+    const [isDirty, setIsDirty] = useState(false);
+    const [avatarPreview, setAvatarPreview] = useState<string>('');
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    useUnsavedChanges(isDirty);
+
+    const handlePhotoChange = useCallback(async (e: ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const validationError = validateUploadFile(file, { imagesOnly: true });
+        if (validationError) {
+            toast.error(validationError);
+            e.target.value = '';
+            return;
+        }
+        try {
+            const converted = await convertImageToWebP(file);
+            setAvatarPreview(converted.thumbnailPreviewUrl || converted.previewUrl);
+        } catch {
+            // Keep existing preview on conversion failure
+        }
+    }, []);
 
     return (
         <SuperAdminLayout>
@@ -39,7 +65,11 @@ export default function AddUser() {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-10 pb-20">
+            <div
+                onInputCapture={() => setIsDirty(true)}
+                onChangeCapture={() => setIsDirty(true)}
+                className="grid grid-cols-1 lg:grid-cols-3 gap-10 pb-20"
+            >
                 <div className="lg:col-span-2 space-y-8">
                     <div className="bg-white dark:bg-card-dark rounded-[2.5rem] border border-slate-200 dark:border-slate-700 p-10 shadow-2xl shadow-slate-200/50 dark:shadow-none">
                         <h2 className="text-xl font-black text-slate-900 dark:text-white mb-8 flex items-center gap-3">
@@ -111,11 +141,33 @@ export default function AddUser() {
 
                     <div className="bg-white dark:bg-card-dark rounded-[2.5rem] border border-slate-200 dark:border-slate-700 p-10">
                         <div className="flex flex-col items-center">
-                            <div className="h-24 w-24 rounded-full bg-slate-100 dark:bg-slate-900 flex items-center justify-center text-slate-300 mb-6 border-4 border-dashed border-slate-200 dark:border-slate-800">
-                                <span className="material-icons-round text-4xl">add_a_photo</span>
-                            </div>
-                            <button className="px-6 py-2 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl font-black text-[10px] uppercase tracking-widest active:scale-95 transition-transform">
-                                Upload Photo
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                                onChange={handlePhotoChange}
+                                className="hidden"
+                            />
+                            {avatarPreview ? (
+                                <OptimizedImage
+                                    src={avatarPreview}
+                                    alt="User avatar WebP thumbnail"
+                                    thumbnail
+                                    width={96}
+                                    height={96}
+                                    className="h-24 w-24 rounded-full object-cover mb-6 border-4 border-primary/20 shadow-lg"
+                                />
+                            ) : (
+                                <div className="h-24 w-24 rounded-full bg-slate-100 dark:bg-slate-900 flex items-center justify-center text-slate-300 mb-6 border-4 border-dashed border-slate-200 dark:border-slate-800">
+                                    <span className="material-icons-round text-4xl">add_a_photo</span>
+                                </div>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                className="px-6 py-2 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl font-black text-[10px] uppercase tracking-widest active:scale-95 transition-transform"
+                            >
+                                {avatarPreview ? 'Change Photo (WebP)' : 'Upload Photo'}
                             </button>
                         </div>
                     </div>

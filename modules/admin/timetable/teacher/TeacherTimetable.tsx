@@ -25,6 +25,7 @@ import { useClasses } from '@/hooks/useClasses';
 import { useSubjects } from '@/hooks/useSubjects';
 import Button from '@/components/ui/Button';
 import Skeleton from '@/components/ui/Skeleton';
+import { useConfirm } from '@/contexts/ConfirmContext';
 import { toast } from 'react-hot-toast';
 
 interface PeriodSlot {
@@ -47,6 +48,7 @@ const STANDARD_PERIODS: PeriodSlot[] = [
 const DAYS_OF_WEEK = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 
 export default function TeacherTimetable() {
+    const confirm = useConfirm();
     const [teachers, setTeachers] = useState<any[]>([]);
     const [selectedTeacherId, setSelectedTeacherId] = useState<string>('');
     const [timetableData, setTimetableData] = useState<Record<string, any[]> | null>(null);
@@ -229,7 +231,14 @@ export default function TeacherTimetable() {
 
     const handleDeletePeriod = async () => {
         if (!editingEntry) return;
-        if (!confirm('Are you sure you want to delete this period from the schedule?')) return;
+        const confirmed = await confirm({
+            title: 'Kya aap sure hain?',
+            message: 'Kya aap is period ko timetable se delete karna chahte hain?',
+            confirmLabel: 'Haan, Delete Karein',
+            cancelLabel: 'Cancel',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
 
         setDeletingId(editingEntry.id);
         try {

@@ -25,6 +25,7 @@ import {
     Info
 } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import ResponsiveDataView from '@/components/ui/ResponsiveTable';
 import { toast } from 'react-hot-toast';
 
 export default function ParentAttendance() {
@@ -63,7 +64,7 @@ export default function ParentAttendance() {
             try {
                 const res = await attendanceService.getStudentAttendance({
                     studentId: activeChild.id,
-                    limit: 100
+                    limit: 50
                 });
                 const payload = (res as any)?.data || res;
                 const records = Array.isArray(payload) ? payload : (payload.data || []);
@@ -683,7 +684,39 @@ export default function ParentAttendance() {
                                 </div>
                             </div>
 
-                            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+                            <ResponsiveDataView
+                                items={detailedLogs}
+                                renderMobileCard={(log: any) => {
+                                    const isPresent = log.status === 'PRESENT';
+                                    const isAbsent = log.status === 'ABSENT';
+                                    return (
+                                        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 shadow-sm">
+                                            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+                                                <div>
+                                                    <p className="text-xs font-black text-slate-900 dark:text-white">
+                                                        {log.date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                    </p>
+                                                    <p className="text-[11px] font-medium text-slate-400">
+                                                        {log.date.toLocaleDateString('en-IN', { weekday: 'long' })}
+                                                    </p>
+                                                </div>
+                                                <span className={`inline-flex items-center gap-1 text-[10px] font-black px-2.5 py-1 rounded-full ${
+                                                    isPresent ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' :
+                                                    isAbsent ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' :
+                                                    'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                                                }`}>
+                                                    {log.status}
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
+                                                <span className="font-semibold">Check-In: {log.checkIn || '—'}</span>
+                                                <span className="text-[11px] text-slate-400 truncate max-w-[55%] text-right">{log.remarks || activeChild.class}</span>
+                                            </div>
+                                        </div>
+                                    );
+                                }}
+                                className="rounded-2xl md:border md:border-slate-200 md:dark:border-slate-800"
+                            >
                                 <table className="w-full text-left text-xs">
                                     <thead className="bg-slate-100/70 dark:bg-slate-800/60 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
                                         <tr>
@@ -735,7 +768,7 @@ export default function ParentAttendance() {
                                         })}
                                     </tbody>
                                 </table>
-                            </div>
+                            </ResponsiveDataView>
                         </div>
                     )}
                 </div>

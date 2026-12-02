@@ -12,9 +12,22 @@ class ExamsService {
    * Get all exams with optional filtering
    */
   async getExams(params?: PaginationParams & { status?: string; classId?: string }): Promise<PaginatedResponse<Exam>> {
-    const response = await apiClient.get<PaginatedResponse<Exam>>(API_ENDPOINTS.EXAMS, { params });
-    // Handle both { data: [], total: 0 } and direct array responses
-    return (response as any).data && Array.isArray((response as any).data) ? (response as any) : { data: response as any, total: (response as any).length || 0, page: 1, limit: 10, totalPages: 1 };
+    const safeLimit = params?.limit ? Math.min(Number(params.limit), 50) : 50;
+    const response: any = await apiClient.get<PaginatedResponse<Exam>>(API_ENDPOINTS.EXAMS, {
+      params: { ...(params || {}), limit: safeLimit },
+    });
+    if (response?.data && Array.isArray(response.data)) {
+      const meta = response.meta || {};
+      return {
+        data: response.data,
+        total: meta.total ?? response.total ?? response.data.length,
+        page: meta.page ?? response.page ?? 1,
+        limit: meta.limit ?? response.limit ?? safeLimit,
+        totalPages: meta.totalPages ?? response.totalPages ?? 1,
+      };
+    }
+    const arr = Array.isArray(response) ? response : [];
+    return { data: arr, total: arr.length, page: 1, limit: safeLimit, totalPages: 1 };
   }
 
   /**
@@ -56,35 +69,87 @@ class ExamsService {
   }
 
   /**
-   * Get marks for an exam
+   * Get marks for an exam (paginates max-50 pages transparently)
    */
   async getMarks(examId: string): Promise<any> {
-    const response = await apiClient.get(`/marks/exam/${examId}`);
-    return (response as any).data || response;
+    const first: any = await apiClient.get(`/marks/exam/${examId}`, {
+      params: { page: 1, limit: 50 },
+    });
+    const payload = first?.exam || first?.results ? first : (first?.data || first);
+    const totalPages = payload?.meta?.totalPages || 1;
+    let results: any[] = [...(payload?.results || (Array.isArray(payload?.data) ? payload.data : []))];
+    for (let page = 2; page <= totalPages; page++) {
+      const next: any = await apiClient.get(`/marks/exam/${examId}`, {
+        params: { page, limit: 50 },
+      });
+      const nextPayload = next?.exam || next?.results ? next : (next?.data || next);
+      results = results.concat(nextPayload?.results || (Array.isArray(nextPayload?.data) ? nextPayload.data : []));
+    }
+    return {
+      ...payload,
+      results,
+      data: results,
+    };
   }
 
   /**
    * Generate/View results for an exam
    */
   async getExamResults(examId: string): Promise<any> {
-    const response = await apiClient.get(`/results/exam/${examId}`);
-    return (response as any).data || response;
+    const first: any = await apiClient.get(`/results/exam/${examId}`, {
+      params: { page: 1, limit: 50 },
+    });
+    const payload = first?.exam || first?.results ? first : (first?.data || first);
+    const totalPages = payload?.meta?.totalPages || 1;
+    let results: any[] = [...(payload?.results || [])];
+    for (let page = 2; page <= totalPages; page++) {
+      const next: any = await apiClient.get(`/results/exam/${examId}`, {
+        params: { page, limit: 50 },
+      });
+      const nextPayload = next?.exam || next?.results ? next : (next?.data || next);
+      results = results.concat(nextPayload?.results || []);
+    }
+    return { ...payload, results };
   }
 
   /**
    * Get all exam results for a student
    */
   async getStudentResults(studentId: string): Promise<any> {
-    const response = await apiClient.get(`/results/student/${studentId}`);
-    return (response as any).data || response;
+    const first: any = await apiClient.get(`/results/student/${studentId}`, {
+      params: { page: 1, limit: 50 },
+    });
+    const payload = first?.student || first?.results ? first : (first?.data || first);
+    const totalPages = payload?.meta?.totalPages || 1;
+    let results: any[] = [...(payload?.results || [])];
+    for (let page = 2; page <= totalPages; page++) {
+      const next: any = await apiClient.get(`/results/student/${studentId}`, {
+        params: { page, limit: 50 },
+      });
+      const nextPayload = next?.student || next?.results ? next : (next?.data || next);
+      results = results.concat(nextPayload?.results || []);
+    }
+    return { ...payload, results };
   }
 
   /**
    * Generate report card for a student
    */
   async generateReportCard(studentId: string, academicYearId?: string): Promise<any> {
-    const response = await apiClient.get(`/results/student/${studentId}`, { params: { academicYearId } });
-    return (response as any).data || response;
+    const first: any = await apiClient.get(`/results/student/${studentId}`, {
+      params: { academicYearId, page: 1, limit: 50 },
+    });
+    const payload = first?.student || first?.results ? first : (first?.data || first);
+    const totalPages = payload?.meta?.totalPages || 1;
+    let results: any[] = [...(payload?.results || [])];
+    for (let page = 2; page <= totalPages; page++) {
+      const next: any = await apiClient.get(`/results/student/${studentId}`, {
+        params: { academicYearId, page, limit: 50 },
+      });
+      const nextPayload = next?.student || next?.results ? next : (next?.data || next);
+      results = results.concat(nextPayload?.results || []);
+    }
+    return { ...payload, results };
   }
 }
 

@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/router';
 import { superAdminService } from '@/services/super-admin.service';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     Building2,
     Search,
@@ -27,6 +28,7 @@ export default function SchoolRegistry() {
     const [schools, setSchools] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
+    const debouncedSearchQuery = useDebounce(searchQuery, 350);
 
     useEffect(() => {
         const fetchSchools = async () => {
@@ -44,16 +46,18 @@ export default function SchoolRegistry() {
         fetchSchools();
     }, []);
 
-    const filteredSchools = schools.filter((school) => {
-        const query = searchQuery.toLowerCase().trim();
-        if (!query) return true;
-        return (
-            school.name?.toLowerCase().includes(query) ||
-            school.code?.toLowerCase().includes(query) ||
-            school.email?.toLowerCase().includes(query) ||
-            school.address?.toLowerCase().includes(query)
-        );
-    });
+    const filteredSchools = useMemo(() => {
+        const query = debouncedSearchQuery.toLowerCase().trim();
+        if (!query) return schools;
+        return schools.filter((school) => {
+            return (
+                school.name?.toLowerCase().includes(query) ||
+                school.code?.toLowerCase().includes(query) ||
+                school.email?.toLowerCase().includes(query) ||
+                school.address?.toLowerCase().includes(query)
+            );
+        });
+    }, [schools, debouncedSearchQuery]);
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500 pb-16">

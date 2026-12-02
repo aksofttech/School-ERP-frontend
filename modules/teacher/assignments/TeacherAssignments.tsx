@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     Plus,
     Search,
@@ -32,7 +33,12 @@ import { useClasses } from '@/hooks/useClasses';
 import { useSubjects } from '@/hooks/useSubjects';
 import Button from '@/components/ui/Button';
 import Skeleton from '@/components/ui/Skeleton';
+import DraftStatusBanner from '@/components/ui/DraftStatusBanner';
+import { useAutoSaveDraft } from '@/hooks/useAutoSaveDraft';
+import { useOfflineQueue } from '@/contexts/OfflineQueueContext';
+import { isOfflineOrNetworkError } from '@/utils/offline-queue';
 import { useRouter } from 'next/router';
+import { useConfirm } from '@/contexts/ConfirmContext';
 import { toast } from 'react-hot-toast';
 
 const homeworkSchema = z.object({
@@ -55,6 +61,7 @@ const formatDateString = (d: Date) => {
 
 export default function TeacherAssignments() {
     const router = useRouter();
+    const confirm = useConfirm();
     const { classId: queryClassId, homeworkId: queryHomeworkId } = router.query;
 
     // 2-Step Flow: Step 1 = Class & Section Selection, Step 2 = Class Homework Manager
@@ -77,6 +84,7 @@ export default function TeacherAssignments() {
     const [dateMode, setDateMode] = useState<'ALL' | 'TODAY' | 'CUSTOM'>('ALL');
     const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PAST'>('ALL');
     const [searchQuery, setSearchQuery] = useState('');
+    const debouncedSearchQuery = useDebounce(searchQuery, 350);
     const [sortBy, setSortBy] = useState<'DUE_DATE' | 'CREATED_DATE'>('DUE_DATE');
 
     // Modals
@@ -96,10 +104,32 @@ export default function TeacherAssignments() {
         handleSubmit,
         reset,
         setValue,
+        watch,
         formState: { errors }
     } = useForm<HomeworkFormValues>({
         resolver: zodResolver(homeworkSchema),
     });
+
+    const watchedHomework = watch();
+    const { isOnline, enqueueMutation } = useOfflineQueue();
+    const homeworkDraft = useAutoSaveDraft<Partial<HomeworkFormValues>>({
+        draftKey: `teacher-homework:${selectedClassId || 'default'}`,
+        data: watchedHomework,
+        enabled: isCreateModalOpen,
+        intervalMs: 5000,
+        isEmpty: (d) => !d?.title?.trim() && !d?.description?.trim(),
+    });
+
+    const handleRestoreHomeworkDraft = () => {
+        const draft = homeworkDraft.consumeDraft();
+        if (!draft) return;
+        if (draft.title) setValue('title', draft.title);
+        if (draft.description) setValue('description', draft.description);
+        if (draft.classId) setValue('classId', draft.classId);
+        if (draft.subjectId) setValue('subjectId', draft.subjectId);
+        if (draft.dueDate) setValue('dueDate', draft.dueDate);
+        toast.success('Homework draft restore kar diya gaya!');
+    };
 
     // Edit Form state
     const [editForm, setEditForm] = useState({
@@ -226,17 +256,33 @@ export default function TeacherAssignments() {
         });
     };
 
-    // Handle Create Submit
+    // Handle Create Submit (with offline queue support)
     const onCreate = async (data: HomeworkFormValues) => {
+        if (!isOnline) {
+            enqueueMutation('HOMEWORK_CREATE', `Homework: ${data.title}`, data);
+            homeworkDraft.clearDraft();
+            setIsCreateModalOpen(false);
+            reset();
+            return;
+        }
+
         setCreating(true);
         try {
             await homeworkService.create(data);
+            homeworkDraft.clearDraft();
             toast.success('Homework assignment posted successfully!');
             setIsCreateModalOpen(false);
             reset();
             await fetchAssignments();
         } catch (error: any) {
             console.error(error);
+            if (isOfflineOrNetworkError(error)) {
+                enqueueMutation('HOMEWORK_CREATE', `Homework: ${data.title}`, data);
+                homeworkDraft.clearDraft();
+                setIsCreateModalOpen(false);
+                reset();
+                return;
+            }
             toast.error(error.message || 'Failed to create assignment.');
         } finally {
             setCreating(false);
@@ -278,7 +324,14 @@ export default function TeacherAssignments() {
     // Handle Delete
     const handleDelete = async (id: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!confirm('Are you sure you want to remove this homework assignment?')) return;
+        const confirmed = await confirm({
+            title: 'Kya aap sure hain?',
+            message: 'Kya aap is homework assignment ko delete karna chahte hain?',
+            confirmLabel: 'Haan, Delete Karein',
+            cancelLabel: 'Cancel',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         setDeletingId(id);
         try {
             await homeworkService.delete(id);
@@ -314,9 +367,9 @@ export default function TeacherAssignments() {
             const matchesClass = !selectedClassId || item.class?.id === selectedClassId || item.classId === selectedClassId;
             if (!matchesClass) return false;
 
-            // Search query filter
-            if (searchQuery.trim()) {
-                const q = searchQuery.toLowerCase();
+            // Search query filter (debounced)
+            if (debouncedSearchQuery.trim()) {
+                const q = debouncedSearchQuery.toLowerCase();
                 const matchesSearch =
                     item.title?.toLowerCase().includes(q) ||
                     item.description?.toLowerCase().includes(q) ||
@@ -352,7 +405,7 @@ export default function TeacherAssignments() {
                 return new Date(b.createdAt || b.dueDate).getTime() - new Date(a.createdAt || a.dueDate).getTime();
             }
         });
-    }, [assignments, selectedClassId, searchQuery, dateMode, filterDate, todayStr, statusFilter, sortBy]);
+    }, [assignments, selectedClassId, debouncedSearchQuery, dateMode, filterDate, todayStr, statusFilter, sortBy]);
 
     // Overall stats
     const activeCount = useMemo(() => {
@@ -1016,6 +1069,16 @@ export default function TeacherAssignments() {
                         </div>
 
                         <div className="p-6 md:p-8 overflow-y-auto">
+                            <div className="mb-4">
+                                <DraftStatusBanner
+                                    hasSavedDraft={homeworkDraft.hasSavedDraft}
+                                    draftSavedAt={homeworkDraft.draftSavedAt}
+                                    lastSavedAt={homeworkDraft.lastSavedAt}
+                                    onRestore={handleRestoreHomeworkDraft}
+                                    onDiscard={homeworkDraft.clearDraft}
+                                    label="Purana homework draft mila hai"
+                                />
+                            </div>
                             <form onSubmit={handleSubmit(onCreate)} className="space-y-5">
                                 <div className="space-y-1.5">
                                     <label className="text-xs font-bold text-slate-700 dark:text-slate-300">

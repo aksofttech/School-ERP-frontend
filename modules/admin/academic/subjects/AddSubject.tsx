@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { subjectsService } from '@/services/subjects.service';
 import { subjectSchema, SubjectSchema } from '@/utils/validation';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import {
     Plus,
     ArrowLeft,
@@ -22,16 +23,21 @@ import { toast } from 'react-hot-toast';
 
 export default function AddSubject() {
     const router = useRouter();
-    const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<SubjectSchema>({
+    const { register, handleSubmit, formState: { errors, isSubmitting, isDirty } } = useForm<SubjectSchema>({
         resolver: zodResolver(subjectSchema),
+        mode: 'onChange',
+        reValidateMode: 'onChange',
         defaultValues: {
             credits: 0
         }
     });
 
+    const { allowNextNavigation } = useUnsavedChanges(isDirty);
+
     const onSubmit = async (data: SubjectSchema) => {
         try {
             await subjectsService.create(data);
+            allowNextNavigation();
             toast.success('Curriculum entity successfully registered');
             router.push('/admin/subjects');
         } catch (err: any) {

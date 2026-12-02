@@ -52,6 +52,7 @@ export const API_ENDPOINTS = {
     CHAT: '/chat',
   },
   DOCUMENTS: '/documents',
+  BULK_IMPORT: '/bulk-import',
   REPORTS: '/reports',
   SETTINGS: '/settings',
   AUDIT: '/audit',

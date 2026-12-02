@@ -1,8 +1,9 @@
+import Skeleton from './Skeleton';
+
 /**
  * Loader Component
- * Reusable loading spinner
+ * Uses Skeleton placeholders instead of blocking spinners.
  */
-
 interface LoaderProps {
   size?: 'sm' | 'md' | 'lg';
   className?: string;
@@ -10,16 +11,16 @@ interface LoaderProps {
 }
 
 const sizeClasses = {
-  sm: 'h-4 w-4',
-  md: 'h-8 w-8',
-  lg: 'h-12 w-12',
+  sm: 'h-4 w-24',
+  md: 'h-24 w-full max-w-md',
+  lg: 'h-48 w-full',
 };
 
 export default function Loader({ size = 'md', className = '', text }: LoaderProps) {
   return (
-    <div className={`flex flex-col items-center justify-center ${className}`}>
-      <div className={`animate-spin rounded-full border-b-2 border-primary-600 ${sizeClasses[size]}`}></div>
-      {text && <p className="mt-4 text-sm text-gray-500">{text}</p>}
+    <div className={`flex flex-col items-center justify-center gap-3 w-full ${className}`}>
+      <Skeleton className={`rounded-2xl ${sizeClasses[size]}`} />
+      {text && <p className="text-xs font-medium text-slate-400">{text}</p>}
     </div>
   );
 }

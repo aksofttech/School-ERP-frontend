@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { libraryService } from '@/services/library.service';
 import { useAuthContext } from '@/contexts/AuthContext';
 
@@ -21,7 +21,7 @@ export function useLibrary() {
         }
     }, []);
 
-    const addBook = async (bookData: any) => {
+    const addBook = useCallback(async (bookData: any) => {
         try {
             const newBook = await libraryService.createBook(bookData);
             setBooks(prev => [newBook, ...prev]);
@@ -29,9 +29,9 @@ export function useLibrary() {
         } catch (err: any) {
             return { success: false, error: err.message || 'Failed to add book' };
         }
-    };
+    }, []);
 
-    const deleteBook = async (id: string) => {
+    const deleteBook = useCallback(async (id: string) => {
         try {
             await libraryService.deleteBook(id);
             setBooks(prev => prev.filter(b => b.id !== id));
@@ -39,13 +39,20 @@ export function useLibrary() {
         } catch (err: any) {
             return { success: false, error: err.message || 'Failed to delete book' };
         }
-    };
+    }, []);
 
     useEffect(() => {
         if (user) {
             fetchBooks();
         }
     }, [user, fetchBooks]);
+
+    const stats = useMemo(() => ({
+        totalBooks: books.length,
+        issuedBooks: Math.floor(books.length * 0.1), // Mock
+        overdueBooks: 0, // Mock
+        newArrivals: books.slice(0, 5)
+    }), [books]);
 
     return {
         books,
@@ -55,11 +62,6 @@ export function useLibrary() {
         addBook,
         deleteBook,
         // Mock statistics until backend provides them
-        stats: {
-            totalBooks: books.length,
-            issuedBooks: Math.floor(books.length * 0.1), // Mock
-            overdueBooks: 0, // Mock
-            newArrivals: books.slice(0, 5)
-        }
+        stats
     };
 }

@@ -1,10 +1,13 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import AuthGuard from '@/components/guards/AuthGuard';
 import RoleGuard from '@/components/guards/RoleGuard';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { UserRole } from '@/utils/types';
 import { USER_ROLES } from '@/utils/role-config';
 import { useFees } from '@/hooks/useFees';
+import { useDebounce } from '@/hooks/useDebounce';
+import Skeleton from '@/components/ui/Skeleton';
+import EmptyState from '@/components/ui/EmptyState';
 import { format } from 'date-fns';
 import { 
   Search, 
@@ -19,34 +22,42 @@ import {
 export default function FeeCollection() {
   const { fees, loading, recordPayment } = useFees({ limit: 50 });
   const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearch = useDebounce(searchTerm, 350);
   const [activeTab, setActiveTab] = useState<'PENDING' | 'OVERDUE' | 'PAID' | 'ALL'>('PENDING');
   const [processingId, setProcessingId] = useState<string | null>(null);
 
-  // Filter fees client-side for immediate feedback
+  const { pendingCount, overdueCount } = useMemo(() => {
+    let pending = 0;
+    let overdue = 0;
+    for (const f of fees || []) {
+      if (f.status === 'PENDING') pending += 1;
+      else if (f.status === 'OVERDUE') overdue += 1;
+    }
+    return { pendingCount: pending, overdueCount: overdue };
+  }, [fees]);
+
+  // Filter fees client-side with debounced search
   const filteredFees = useMemo(() => {
+    const term = debouncedSearch.toLowerCase();
     return (fees || []).filter((fee: any) => {
-      // Status filter
       if (activeTab !== 'ALL' && fee.status !== activeTab) return false;
-      
-      // Search filter
-      if (searchTerm) {
-        const term = searchTerm.toLowerCase();
+      if (term) {
         const studentName = `${fee.student?.user?.firstName || ''} ${fee.student?.user?.lastName || ''}`.toLowerCase();
         const className = fee.student?.class?.name?.toLowerCase() || '';
         return studentName.includes(term) || className.includes(term) || fee.id.toLowerCase().includes(term);
       }
       return true;
     });
-  }, [fees, activeTab, searchTerm]);
+  }, [fees, activeTab, debouncedSearch]);
 
-  const handlePayment = async (feeId: string) => {
+  const handlePayment = useCallback(async (feeId: string) => {
     setProcessingId(feeId);
     try {
       await recordPayment(feeId, {});
     } finally {
       setProcessingId(null);
     }
-  };
+  }, [recordPayment]);
 
   return (
     <AuthGuard>
@@ -93,7 +104,7 @@ export default function FeeCollection() {
                     onClick={() => setActiveTab('PENDING')}
                     icon={<Clock size={16} />}
                     label="Pending Fees"
-                    count={(fees || []).filter(f => f.status === 'PENDING').length}
+                    count={pendingCount}
                     color="text-amber-500"
                     bgActive="bg-amber-50 dark:bg-amber-500/10"
                     borderActive="border-amber-200 dark:border-amber-500/20"
@@ -103,7 +114,7 @@ export default function FeeCollection() {
                     onClick={() => setActiveTab('OVERDUE')}
                     icon={<AlertCircle size={16} />}
                     label="Overdue"
-                    count={(fees || []).filter(f => f.status === 'OVERDUE').length}
+                    count={overdueCount}
                     color="text-rose-500"
                     bgActive="bg-rose-50 dark:bg-rose-500/10"
                     borderActive="border-rose-200 dark:border-rose-500/20"
@@ -133,14 +144,18 @@ export default function FeeCollection() {
             {/* List */}
             <div className="lg:col-span-3 space-y-4">
               {loading && filteredFees.length === 0 ? (
-                <div className="flex flex-col h-96 items-center justify-center gap-4 bg-white dark:bg-slate-900 rounded-[2rem] border border-slate-200 dark:border-slate-800">
-                  <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary border-t-transparent shadow-lg shadow-primary/20"></div>
-                  <p className="text-sm font-bold text-slate-400 italic animate-pulse tracking-widest uppercase">Loading ledger...</p>
+                <div className="space-y-3 bg-white dark:bg-slate-900 rounded-[2rem] border border-slate-200 dark:border-slate-800 p-5">
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <Skeleton key={i} className="h-20 w-full rounded-2xl" />
+                  ))}
                 </div>
               ) : filteredFees.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-96 gap-4 bg-white dark:bg-slate-900 rounded-[2rem] border border-slate-200 dark:border-slate-800 text-slate-400">
-                  <Wallet size={48} className="opacity-20" />
-                  <p className="font-bold tracking-tight">No records found matching criteria.</p>
+                <div className="bg-white dark:bg-slate-900 rounded-[2rem] border border-slate-200 dark:border-slate-800">
+                  <EmptyState
+                    variant="fees"
+                    title="Koi fee record nahi mila"
+                    message="Current filter ya search se koi pending/paid fee match nahi hui."
+                  />
                 </div>
               ) : (
                 <div className="grid gap-3">

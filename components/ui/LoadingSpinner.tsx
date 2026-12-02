@@ -1,7 +1,8 @@
-/**
- * Loading Spinner Component
- */
+import Skeleton from './Skeleton';
 
+/**
+ * Skeleton Placeholder Component (replaces legacy spinner usage cleanly)
+ */
 interface LoadingSpinnerProps {
   size?: 'sm' | 'md' | 'lg';
   className?: string;
@@ -9,12 +10,10 @@ interface LoadingSpinnerProps {
 
 export default function LoadingSpinner({ size = 'md', className = '' }: LoadingSpinnerProps) {
   const sizeClasses = {
-    sm: 'h-4 w-4',
-    md: 'h-8 w-8',
-    lg: 'h-12 w-12',
+    sm: 'h-4 w-20',
+    md: 'h-16 w-full max-w-sm',
+    lg: 'h-36 w-full',
   };
-  
-  return (
-    <div className={`animate-spin rounded-full border-b-2 border-primary-600 ${sizeClasses[size]} ${className}`} />
-  );
+
+  return <Skeleton className={`rounded-xl ${sizeClasses[size]} ${className}`} />;
 }

@@ -9,6 +9,7 @@ import { Calendar as CalendarIcon, Target, Award, Layers } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { classesService } from '@/services/classes.service';
 import { examsService } from '@/services/exams.service';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { Exam, Class } from '@/utils/types';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import AuthGuard from '@/components/guards/AuthGuard';
@@ -17,12 +18,15 @@ import { USER_ROLES } from '@/utils/role-config';
 import Head from 'next/head';
 
 const examSchema = z.object({
-    name: z.string().min(3, 'Exam name must be at least 3 characters'),
+    name: z.string().trim().min(3, 'Exam name kam se kam 3 characters ka hona chahiye'),
     type: z.enum(['UNIT_TEST', 'MID_TERM', 'FINAL']),
-    date: z.string().min(1, 'Date is required'),
-    classId: z.string().min(1, 'Class is required'),
-    totalMarks: z.number().min(1, 'Total marks must be at least 1'),
-    passingMarks: z.number().min(1, 'Passing marks must be at least 1'),
+    date: z.string().min(1, 'Exam date select karein'),
+    classId: z.string().min(1, 'Class select karein'),
+    totalMarks: z.number().min(1, 'Total marks kam se kam 1 hone chahiye'),
+    passingMarks: z.number().min(1, 'Passing marks kam se kam 1 hone chahiye'),
+}).refine((data) => data.passingMarks <= data.totalMarks, {
+    message: 'Passing marks total marks se zyada nahi ho sakte',
+    path: ['passingMarks'],
 });
 
 type ExamFormData = z.infer<typeof examSchema>;
@@ -40,11 +44,13 @@ export default function ExamForm({ initialData }: ExamFormProps) {
     const {
         register,
         handleSubmit,
-        formState: { errors },
+        formState: { errors, isDirty },
         setValue,
         watch
     } = useForm<ExamFormData>({
         resolver: zodResolver(examSchema),
+        mode: 'onChange',
+        reValidateMode: 'onChange',
         defaultValues: initialData ? {
             name: initialData.name,
             type: initialData.type as any,
@@ -62,6 +68,8 @@ export default function ExamForm({ initialData }: ExamFormProps) {
         classesService.getAll().then(setClasses).catch(() => toast.error('Failed to load classes'));
     }, []);
 
+    const { allowNextNavigation } = useUnsavedChanges(isDirty);
+
     const onSubmit = async (data: ExamFormData) => {
         setLoading(true);
         try {
@@ -72,6 +80,7 @@ export default function ExamForm({ initialData }: ExamFormProps) {
                 await examsService.createExam(data);
                 toast.success('New examination cycle initialized.');
             }
+            allowNextNavigation();
             router.push('/admin/exams');
         } catch (error: any) {
             toast.error(error.message || 'Failed to save examination protocol');

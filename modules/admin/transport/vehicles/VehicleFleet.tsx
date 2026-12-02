@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Head from 'next/head';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     Search,
     Filter,
@@ -58,6 +59,7 @@ export default function VehicleFleet() {
     const { loading, vehicles, fetchVehicles, createVehicle } = useTransport();
     const [adding, setAdding] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const debouncedSearch = useDebounce(searchQuery, 350);
     const [capacityFilter, setCapacityFilter] = useState<'all' | 'large' | 'medium'>('all');
     const [selectedVehicle, setSelectedVehicle] = useState<any>(null);
 
@@ -80,14 +82,16 @@ export default function VehicleFleet() {
         setAdding(false);
     };
 
-    // Filter vehicles based on search and capacity
+    // Filter vehicles based on debounced search and capacity
     const filteredVehicles = useMemo(() => {
+        const q = debouncedSearch.toLowerCase();
         return vehicles.filter(v => {
             const matchesSearch =
-                v.number.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                v.driver.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                (v.model && v.model.toLowerCase().includes(searchQuery.toLowerCase())) ||
-                (v.phone && v.phone.includes(searchQuery));
+                !q ||
+                v.number.toLowerCase().includes(q) ||
+                v.driver.toLowerCase().includes(q) ||
+                (v.model && v.model.toLowerCase().includes(q)) ||
+                (v.phone && v.phone.includes(q));
 
             if (!matchesSearch) return false;
 
@@ -95,12 +99,18 @@ export default function VehicleFleet() {
             if (capacityFilter === 'medium') return (v.capacity || 0) < 40;
             return true;
         });
-    }, [vehicles, searchQuery, capacityFilter]);
+    }, [vehicles, debouncedSearch, capacityFilter]);
 
     // Computed real stats
-    const totalVehicles = vehicles.length;
-    const totalCapacity = vehicles.reduce((sum, v) => sum + (v.capacity || 0), 0);
-    const avgCapacity = totalVehicles > 0 ? Math.round(totalCapacity / totalVehicles) : 0;
+    const { totalVehicles, totalCapacity, avgCapacity } = useMemo(() => {
+        const count = vehicles.length;
+        const cap = vehicles.reduce((sum, v) => sum + (v.capacity || 0), 0);
+        return {
+            totalVehicles: count,
+            totalCapacity: cap,
+            avgCapacity: count > 0 ? Math.round(cap / count) : 0,
+        };
+    }, [vehicles]);
 
     return (
         <AuthGuard>

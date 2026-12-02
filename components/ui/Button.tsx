@@ -33,10 +33,10 @@ export default function Button({
   };
 
   const sizeClasses = {
-    sm: 'px-3 py-1.5 text-sm',
-    md: 'px-4 py-2 text-sm',
-    lg: 'px-6 py-3 text-base',
-    icon: 'size-10',
+    sm: 'px-3 py-1.5 text-sm min-h-[44px] sm:min-h-[38px]',
+    md: 'px-4 py-2 text-sm min-h-[44px]',
+    lg: 'px-6 py-3 text-base min-h-[48px]',
+    icon: 'min-h-[44px] min-w-[44px] size-11',
   };
 
   return (

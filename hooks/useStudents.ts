@@ -27,30 +27,37 @@ export function useStudents(initialParams: PaginationParams = { page: 1, limit: 
         fetchStudents();
     }, [fetchStudents]);
 
-    const setPage = (page: number) => setParams(prev => ({ ...prev, page }));
-    const setLimit = (limit: number) => setParams(prev => ({ ...prev, limit, page: 1 }));
-    const setSearch = (search: string) => setParams(prev => ({ ...prev, search, page: 1 }));
-    const setFilter = (filters: any) => setParams(prev => ({ ...prev, ...filters, page: 1 }));
+    const setPage = useCallback((page: number) => setParams(prev => ({ ...prev, page })), []);
+    const setLimit = useCallback((limit: number) => setParams(prev => ({ ...prev, limit, page: 1 })), []);
+    const setSearch = useCallback((search: string) => {
+        setParams(prev => (prev.search === search ? prev : { ...prev, search, page: 1 }));
+    }, []);
+    const setFilter = useCallback((filters: any) => setParams(prev => ({ ...prev, ...filters, page: 1 })), []);
 
-    const deleteStudent = async (id: string) => {
+    const deleteStudent = useCallback(async (id: string) => {
+        const previousData = data;
+        const previousTotal = total;
+        setData(prev => prev.filter(s => s.id !== id));
+        setTotal(prev => Math.max(0, prev - 1));
         try {
             await studentsService.delete(id);
-            await fetchStudents();
             return true;
         } catch (err: any) {
-            setError(err.message || 'Failed to delete student');
+            setData(previousData);
+            setTotal(previousTotal);
+            setError(err.message || 'Kuch technical dikkat aa gayi hai. Kripya dubara try karein.');
             return false;
         }
-    };
+    }, [data, total]);
 
-    const toggleSort = (field: string) => {
+    const toggleSort = useCallback((field: string) => {
         setParams(prev => ({
             ...prev,
             sortBy: field,
             sortOrder: prev.sortBy === field && prev.sortOrder === 'asc' ? 'desc' : 'asc',
             page: 1
         }));
-    };
+    }, []);
 
     return {
         students: data,

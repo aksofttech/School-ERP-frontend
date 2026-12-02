@@ -1,4 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
+import { OptimizedImage } from '@/components/ui/OptimizedImage';
+import { isImageMimeOrName } from '@/utils/image-optimizer';
 import {
     Plus,
     Search,
@@ -31,6 +34,8 @@ import { toast } from 'react-hot-toast';
 export default function StudentDownloads() {
     const [documents, setDocuments] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [searchQuery, setSearchQuery] = useState('');
+    const debouncedSearch = useDebounce(searchQuery, 350);
 
     useEffect(() => {
         const fetchDocuments = async () => {
@@ -45,6 +50,14 @@ export default function StudentDownloads() {
         };
         fetchDocuments();
     }, []);
+
+    const filteredDocuments = useMemo(() => {
+        const q = debouncedSearch.trim().toLowerCase();
+        if (!q) return documents;
+        return documents.filter(doc =>
+            (doc.name || doc.fileName || doc.title || '').toLowerCase().includes(q)
+        );
+    }, [documents, debouncedSearch]);
 
     const getFileIcon = (type: string) => {
         if (type.includes('pdf')) return <FileText className="text-rose-500" />;
@@ -87,6 +100,8 @@ export default function StudentDownloads() {
                                 <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-primary transition-colors" />
                                 <input
                                     type="text"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
                                     placeholder="Search Archive..."
                                     className="bg-slate-50 dark:bg-slate-800/50 border-none rounded-2xl py-3 pl-12 pr-6 text-xs font-bold text-slate-900 dark:text-white outline-none ring-1 ring-slate-100 dark:ring-slate-800 focus:ring-2 focus:ring-primary transition-all shadow-inner"
                                 />
@@ -100,12 +115,24 @@ export default function StudentDownloads() {
                                 <div key={i} className="h-32 rounded-[2.5rem] bg-slate-50 dark:bg-slate-800/50 animate-pulse" />
                             ))
                         ) : (
-                            documents.length > 0 ? (
-                                documents.map((doc) => (
+                            filteredDocuments.length > 0 ? (
+                                filteredDocuments.map((doc) => (
                                     <div key={doc.id} className="group relative overflow-hidden bg-white dark:bg-slate-900 border-2 border-slate-50 dark:border-slate-800 rounded-[2.5rem] p-6 hover:border-primary/20 transition-all hover:shadow-2xl">
                                         <div className="flex items-start justify-between mb-4">
-                                            <div className="size-12 rounded-2xl bg-slate-50 dark:bg-slate-800 flex items-center justify-center group-hover:bg-white dark:group-hover:bg-slate-900 transition-colors shadow-sm">
-                                                {getFileIcon(doc.type || 'file')}
+                                            <div className="size-12 rounded-2xl bg-slate-50 dark:bg-slate-800 flex items-center justify-center group-hover:bg-white dark:group-hover:bg-slate-900 transition-colors shadow-sm overflow-hidden">
+                                                {isImageMimeOrName(doc.fileName || doc.name || doc.type) ? (
+                                                    <OptimizedImage
+                                                        src={doc.thumbnailUrl || doc.s3Url || doc.url}
+                                                        alt={doc.fileName || doc.name || 'Image'}
+                                                        thumbnail
+                                                        width={48}
+                                                        height={48}
+                                                        className="size-full object-cover"
+                                                        fallback={getFileIcon(doc.type || 'file')}
+                                                    />
+                                                ) : (
+                                                    getFileIcon(doc.type || 'file')
+                                                )}
                                             </div>
                                             <Badge variant="outline" className="text-[7px] font-black uppercase tracking-widest border-none bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5">
                                                 {(doc.size / 1024).toFixed(1)} KB

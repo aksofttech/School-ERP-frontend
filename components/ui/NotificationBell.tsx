@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Bell, Check, Loader2, Info, AlertTriangle } from 'lucide-react';
+import { Bell, Check, Info } from 'lucide-react';
+import Skeleton from './Skeleton';
 import { notificationsService } from '@/services/notifications.service';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { 
@@ -27,22 +28,26 @@ export const NotificationBell = () => {
 
     const handleMarkAsRead = async (id: string, e: React.MouseEvent) => {
         e.stopPropagation();
+        const prev = queryClient.getQueryData<any[]>(['notifications']) || [];
+        queryClient.setQueryData(['notifications'], prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
         try {
             await notificationsService.markAsRead(id);
-            queryClient.invalidateQueries({ queryKey: ['notifications'] });
-        } catch (error) {
-            toast.error('Failed to update status');
+        } catch (error: any) {
+            queryClient.setQueryData(['notifications'], prev);
+            toast.error(error?.message || 'Status update karne mein dikkat aayi.');
         }
     };
 
     const handleMarkAllRead = async () => {
+        const prev = queryClient.getQueryData<any[]>(['notifications']) || [];
+        queryClient.setQueryData(['notifications'], prev.map((n) => ({ ...n, isRead: true })));
         try {
             setMarkingLoading(true);
             await notificationsService.markAllAsRead();
-            queryClient.invalidateQueries({ queryKey: ['notifications'] });
-            toast.success('All marked as read');
-        } catch (error) {
-            toast.error('Failed to update notifications');
+            toast.success('Sabhi notifications read mark ho gaye.');
+        } catch (error: any) {
+            queryClient.setQueryData(['notifications'], prev);
+            toast.error(error?.message || 'Notifications update karne mein dikkat aayi.');
         } finally {
             setMarkingLoading(false);
         }
@@ -70,7 +75,7 @@ export const NotificationBell = () => {
                             disabled={markingLoading}
                             className="text-[9px] font-black uppercase text-primary hover:text-blue-600 flex items-center gap-1 transition-all disabled:opacity-50"
                         >
-                            {markingLoading ? <Loader2 size={10} className="animate-spin" /> : <Check size={10} />}
+                            {markingLoading ? <span className="h-2.5 w-2.5 rounded-full bg-primary/40 animate-pulse inline-block" /> : <Check size={10} />}
                             Mark all read
                         </button>
                     )}
@@ -79,8 +84,17 @@ export const NotificationBell = () => {
                 {/* Notifications List */}
                 <div className="max-h-[400px] overflow-y-auto custom-scrollbar">
                     {isLoading ? (
-                        <div className="p-8 text-center flex items-center justify-center">
-                            <Loader2 size={24} className="animate-spin text-slate-300" />
+                        <div className="p-4 space-y-3">
+                            {[1, 2, 3].map((i) => (
+                                <div key={i} className="flex gap-3 p-2">
+                                    <Skeleton className="h-2.5 w-2.5 rounded-full mt-1 shrink-0" />
+                                    <div className="flex-1 space-y-2">
+                                        <Skeleton className="h-3 w-3/4 rounded" />
+                                        <Skeleton className="h-3 w-full rounded" />
+                                        <Skeleton className="h-2.5 w-1/3 rounded" />
+                                    </div>
+                                </div>
+                            ))}
                         </div>
                     ) : notifications.length === 0 ? (
                         <div className="p-8 text-center">

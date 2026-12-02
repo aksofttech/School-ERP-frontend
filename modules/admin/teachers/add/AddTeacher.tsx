@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { teachersService } from '@/services/teachers.service';
 import { teacherSchema, TeacherSchema } from '@/utils/validation';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import {
     User,
     Briefcase,
@@ -37,14 +38,18 @@ export default function AddTeacher() {
     const {
         register,
         handleSubmit,
-        formState: { errors },
+        formState: { errors, isDirty },
         reset,
     } = useForm<TeacherSchema>({
         resolver: zodResolver(teacherSchema),
+        mode: 'onChange',
+        reValidateMode: 'onChange',
         defaultValues: {
             gender: 'OTHER' as any,
         }
     });
+
+    const { allowNextNavigation } = useUnsavedChanges(isDirty);
 
     const onSubmit = async (data: TeacherSchema) => {
         setIsSubmitting(true);
@@ -58,6 +63,7 @@ export default function AddTeacher() {
                 dateOfJoining: data.joiningDate,
             } as any);
 
+            allowNextNavigation();
             setStatus({ type: 'success', message: 'New faculty entity successfully initialized and registered in the directory.' });
             setTimeout(() => router.push('/admin/teachers'), 2000);
         } catch (err: any) {

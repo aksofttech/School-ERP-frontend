@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useMemo, useCallback } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     Users,
     Search,
@@ -8,9 +9,12 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
+import ResponsiveDataView from '@/components/ui/ResponsiveTable';
+import { useConfirm } from '@/contexts/ConfirmContext';
 import { toast } from 'react-hot-toast';
 
 export default function UserDirectory() {
+    const confirm = useConfirm();
     const [users, setUsers] = useState([
         { id: 1, name: 'Alice Admin', email: 'alice@springfield.edu', role: 'SCHOOL_ADMIN', school: 'Springfield High', status: 'ACTIVE' },
         { id: 2, name: 'Bob Principal', email: 'bob@riverdale.edu', role: 'SCHOOL_ADMIN', school: 'Riverdale Academy', status: 'ACTIVE' },
@@ -19,24 +23,36 @@ export default function UserDirectory() {
         { id: 5, name: 'Eve Student', email: 'eve@riverdale.edu', role: 'STUDENT', school: 'Riverdale Academy', status: 'ACTIVE' },
     ]);
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearchTerm = useDebounce(searchTerm, 350);
 
-    const handleAddUser = () => {
+    const handleAddUser = useCallback(() => {
         toast('Opening Global User Provisioning...', { icon: '👤' });
         // Should open a modal
-    };
+    }, []);
 
-    const handleDeleteUser = (id: number) => {
-        if (confirm('Are you sure you want to revoke global access for this user?')) {
+    const handleDeleteUser = useCallback(async (id: number) => {
+        const confirmed = await confirm({
+            title: 'Kya aap sure hain?',
+            message: 'Kya aap is user ka global access revoke karna chahte hain?',
+            confirmLabel: 'Haan, Revoke Karein',
+            cancelLabel: 'Cancel',
+            variant: 'danger',
+        });
+        if (confirmed) {
             toast.success('User access revoked.');
-            setUsers(users.filter(u => u.id !== id));
+            setUsers(prev => prev.filter(u => u.id !== id));
         }
-    };
+    }, [confirm]);
 
-    const filteredUsers = users.filter(u => 
-        u.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-        u.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        u.school.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const filteredUsers = useMemo(() => {
+        const query = debouncedSearchTerm.trim().toLowerCase();
+        if (!query) return users;
+        return users.filter(u =>
+            u.name.toLowerCase().includes(query) ||
+            u.email.toLowerCase().includes(query) ||
+            u.school.toLowerCase().includes(query)
+        );
+    }, [users, debouncedSearchTerm]);
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500 pb-12">
@@ -73,9 +89,36 @@ export default function UserDirectory() {
                 </div>
             </div>
 
-            {/* Users Table */}
+            {/* Users Table (Mobile Card View + Tablet Sticky Columns) */}
             <div className="bg-white dark:bg-slate-900 rounded-[2rem] border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xl">
-                <table className="w-full text-left">
+                <ResponsiveDataView
+                    items={filteredUsers}
+                    className="p-4 md:p-0"
+                    emptyTitle="Koi user nahi mila"
+                    renderMobileCard={(user) => (
+                        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 shadow-sm">
+                            <div className="flex items-start justify-between gap-2">
+                                <div>
+                                    <p className="font-bold text-sm text-slate-900 dark:text-white">{user.name}</p>
+                                    <p className="text-xs text-slate-400">{user.email}</p>
+                                </div>
+                                <Badge className={`${user.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'} border-none font-bold text-[9px]`}>
+                                    {user.status}
+                                </Badge>
+                            </div>
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                                <span className="font-semibold text-slate-500">{user.school} • {user.role}</span>
+                                <button
+                                    onClick={() => handleDeleteUser(user.id)}
+                                    className="px-3 py-1 rounded-lg bg-rose-50 text-rose-600 font-bold"
+                                >
+                                    Revoke
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                >
+                    <table className="w-full text-left">
                     <thead className="bg-slate-50 dark:bg-slate-950/50 border-b border-slate-200 dark:border-slate-800">
                         <tr>
                             <th className="px-8 py-4 text-[10px] font-black uppercase tracking-widest text-slate-500">User Profile</th>
@@ -137,6 +180,7 @@ export default function UserDirectory() {
                         ))}
                     </tbody>
                 </table>
+                </ResponsiveDataView>
             </div>
         </div>
     );

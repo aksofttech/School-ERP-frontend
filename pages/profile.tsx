@@ -1,25 +1,25 @@
 import React from 'react';
+import dynamic from 'next/dynamic';
 import { useAuth } from '@/hooks/useAuth';
-import ProfileView from '@/modules/common/profile/ProfileView';
-import AdminLayout from '@/components/layouts/AdminLayout';
-import TeacherLayout from '@/components/layouts/TeacherLayout';
-import StudentLayout from '@/components/layouts/StudentLayout';
-import ParentLayout from '@/components/layouts/ParentLayout';
-import SuperAdminLayout from '@/components/layouts/SuperAdminLayout';
-import ParentSettings from '@/modules/parent/settings/ParentSettings';
+import { PageLoadingFallback } from '@/components/ui/PageLoadingFallback';
+
+const ProfileView = dynamic(() => import('@/modules/common/profile/ProfileView'), {
+    loading: () => <PageLoadingFallback />,
+});
+const ParentSettings = dynamic(() => import('@/modules/parent/settings/ParentSettings'), {
+    loading: () => <PageLoadingFallback />,
+});
+const AdminLayout = dynamic(() => import('@/components/layouts/AdminLayout'));
+const TeacherLayout = dynamic(() => import('@/components/layouts/TeacherLayout'));
+const StudentLayout = dynamic(() => import('@/components/layouts/StudentLayout'));
+const ParentLayout = dynamic(() => import('@/components/layouts/ParentLayout'));
+const SuperAdminLayout = dynamic(() => import('@/components/layouts/SuperAdminLayout'));
 
 export default function ProfilePage() {
     const { user, authenticated, loading } = useAuth();
 
     if (loading) {
-        return (
-            <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-900">
-                <div className="flex flex-col items-center gap-4">
-                    <div className="size-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
-                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Loading Profile...</p>
-                </div>
-            </div>
-        );
+        return <PageLoadingFallback />;
     }
 
     if (!authenticated || !user) {
@@ -29,21 +29,18 @@ export default function ProfilePage() {
         return null;
     }
 
-    // Wrap the profile content in the appropriate layout
-    const renderContent = () => <ProfileView />;
-
     switch (user.role) {
         case 'SUPER_ADMIN':
-            return <SuperAdminLayout title="My Profile">{renderContent()}</SuperAdminLayout>;
+            return <SuperAdminLayout title="My Profile"><ProfileView /></SuperAdminLayout>;
         case 'SCHOOL_ADMIN':
-            return <AdminLayout>{renderContent()}</AdminLayout>;
+            return <AdminLayout><ProfileView /></AdminLayout>;
         case 'TEACHER':
-            return <TeacherLayout>{renderContent()}</TeacherLayout>;
+            return <TeacherLayout><ProfileView /></TeacherLayout>;
         case 'STUDENT':
-            return <StudentLayout>{renderContent()}</StudentLayout>;
+            return <StudentLayout><ProfileView /></StudentLayout>;
         case 'PARENT':
             return <ParentLayout><ParentSettings /></ParentLayout>;
         default:
-            return <div className="p-8">{renderContent()}</div>;
+            return <div className="p-8"><ProfileView /></div>;
     }
 }

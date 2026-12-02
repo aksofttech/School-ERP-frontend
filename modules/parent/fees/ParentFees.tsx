@@ -26,6 +26,7 @@ import {
     FileText
 } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import ResponsiveDataView from '@/components/ui/ResponsiveTable';
 import { toast } from 'react-hot-toast';
 
 export default function ParentFees() {
@@ -543,7 +544,85 @@ export default function ParentFees() {
                                 </p>
                             </div>
 
-                            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+                            <ResponsiveDataView
+                                items={[
+                                    {
+                                        id: 'tuition',
+                                        label: 'Academic Tuition Fee',
+                                        frequency: 'Quarterly (4 Terms)',
+                                        quarterly: feeStructure.tuition,
+                                        annual: feeStructure.tuition * 4,
+                                        share: '79%',
+                                        status: 'Paid',
+                                        icon: <GraduationCap size={16} className="text-indigo-600" />,
+                                        shareColor: 'text-indigo-600',
+                                    },
+                                    {
+                                        id: 'transport',
+                                        label: 'School Transport & Commute Facility',
+                                        frequency: 'Quarterly (Route 1)',
+                                        quarterly: feeStructure.transport,
+                                        annual: feeStructure.transport * 4,
+                                        share: '16%',
+                                        status: 'Paid',
+                                        icon: <Bus size={16} className="text-blue-600" />,
+                                        shareColor: 'text-blue-600',
+                                    },
+                                    {
+                                        id: 'exam-lab',
+                                        label: 'Examination, Laboratory & Library',
+                                        frequency: 'Quarterly',
+                                        quarterly: feeStructure.examAndLab,
+                                        annual: feeStructure.examAndLab * 4,
+                                        share: '5%',
+                                        status: 'Paid',
+                                        icon: <BookOpen size={16} className="text-emerald-600" />,
+                                        shareColor: 'text-emerald-600',
+                                    },
+                                    {
+                                        id: 'total',
+                                        label: 'Total Annual Fee (AY 2026-27)',
+                                        frequency: 'AY 2026-27',
+                                        quarterly: feeStructure.termTotal,
+                                        annual: feeStructure.annualTotal,
+                                        share: '100%',
+                                        status: 'Up to Date',
+                                        icon: <Wallet size={16} className="text-primary" />,
+                                        shareColor: 'text-primary',
+                                        isTotal: true,
+                                    },
+                                ]}
+                                renderMobileCard={(row: any) => (
+                                    <div
+                                        className={`rounded-2xl border p-4 space-y-2.5 ${
+                                            row.isTotal
+                                                ? 'bg-primary/5 border-primary/20 dark:bg-primary/10'
+                                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                                        }`}
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="flex items-center gap-2 font-bold text-xs text-slate-900 dark:text-white">
+                                                {row.icon}
+                                                <span>{row.label}</span>
+                                            </div>
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/10 text-emerald-600 shrink-0">
+                                                {row.status}
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                                            <div>
+                                                <span className="text-[10px] font-bold text-slate-400 uppercase block">Quarterly</span>
+                                                <span className="font-bold text-slate-800 dark:text-slate-200">₹{row.quarterly.toLocaleString()}</span>
+                                            </div>
+                                            <div className="text-right">
+                                                <span className="text-[10px] font-bold text-slate-400 uppercase block">Annual ({row.share})</span>
+                                                <span className="font-black text-slate-900 dark:text-white">₹{row.annual.toLocaleString()}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                                className="rounded-2xl md:border md:border-slate-200 md:dark:border-slate-800"
+                            >
                                 <table className="w-full text-left text-xs">
                                     <thead className="bg-slate-100/70 dark:bg-slate-800/60 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
                                         <tr>
@@ -608,7 +687,7 @@ export default function ParentFees() {
                                         </tr>
                                     </tbody>
                                 </table>
-                            </div>
+                            </ResponsiveDataView>
                         </div>
                     )}
                 </div>

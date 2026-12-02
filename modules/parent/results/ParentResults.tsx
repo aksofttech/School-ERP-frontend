@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParent } from '@/contexts/ParentContext';
+import { useDebounce } from '@/hooks/useDebounce';
 import { examsService } from '@/services/exams.service';
 import {
     Award,
@@ -29,6 +30,7 @@ export default function ParentResults() {
     const [stats, setStats] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
+    const debouncedSearchQuery = useDebounce(searchQuery, 350);
     const [typeFilter, setTypeFilter] = useState<string>('ALL');
     const [selectedExamDetail, setSelectedExamDetail] = useState<any>(null);
 
@@ -170,17 +172,18 @@ export default function ParentResults() {
         };
     }, [normalizedResults, activeChild]);
 
-    // Filtered list based on search and type
+    // Filtered list based on debounced search and type
     const filteredResults = useMemo(() => {
+        const q = debouncedSearchQuery.toLowerCase();
         return normalizedResults.filter(item => {
-            const matchesSearch = item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                                  item.subject.toLowerCase().includes(searchQuery.toLowerCase());
+            const matchesSearch = !q || item.name.toLowerCase().includes(q) ||
+                                  item.subject.toLowerCase().includes(q);
             const matchesType = typeFilter === 'ALL' ||
                                 (typeFilter === 'UNIT_TEST' && item.type.toUpperCase().includes('UNIT')) ||
                                 (typeFilter === 'MID_TERM' && item.type.toUpperCase().includes('MID'));
             return matchesSearch && matchesType;
         });
-    }, [normalizedResults, searchQuery, typeFilter]);
+    }, [normalizedResults, debouncedSearchQuery, typeFilter]);
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500 pb-16">

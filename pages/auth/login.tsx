@@ -1,3 +1,10 @@
-import Login from '@/modules/auth/Login';
+import dynamic from 'next/dynamic';
+import { PageLoadingFallback } from '@/components/ui/PageLoadingFallback';
 
-export default Login;
+const LazyPageModule = dynamic(() => import('@/modules/auth/Login'), {
+  loading: () => <PageLoadingFallback />,
+});
+
+export default function Page() {
+  return <LazyPageModule />;
+}

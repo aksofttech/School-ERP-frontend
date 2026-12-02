@@ -9,16 +9,23 @@ class NotificationsService {
    * Get recent notifications for the logged-in user
    */
   async getNotifications(limit: number = 20) {
-    const response = await apiClient.get('/notifications', { params: { limit } });
-    return (response as any).data || response;
+    const safeLimit = Math.min(Math.max(limit, 1), 50);
+    const response: any = await apiClient.get('/notifications', {
+      params: { limit: safeLimit, page: 1 },
+    });
+    if (Array.isArray(response)) return response;
+    return response?.data || [];
   }
 
   /**
    * Get only unread notifications (useful for bell icon count)
    */
   async getUnreadCount() {
-    const response = await apiClient.get('/notifications/unread');
-    return ((response as any).data || response).length;
+    const response: any = await apiClient.get('/notifications/unread', {
+      params: { limit: 10, page: 1 },
+    });
+    if (Array.isArray(response)) return response.length;
+    return response?.meta?.total ?? response?.data?.length ?? 0;
   }
 
   /**

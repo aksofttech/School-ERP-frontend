@@ -1,11 +1,15 @@
-import React from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import DataTable, { Column } from '@/components/ui/DataTable';
+import { AvatarThumbnail } from '@/components/ui/OptimizedImage';
 import { useStudents } from '@/hooks/useStudents';
+import { useDebounce } from '@/hooks/useDebounce';
 import { Student } from '@/utils/types';
+import { useConfirm } from '@/contexts/ConfirmContext';
+import { toast } from 'react-hot-toast';
 import {
   UserPlus,
   Search,
@@ -15,12 +19,16 @@ import {
   Trash2,
   MoreHorizontal,
   GraduationCap,
-  ChevronDown
+  ChevronDown,
+  FileSpreadsheet
 } from 'lucide-react';
 import { useClasses } from '@/hooks/useClasses';
 
 export default function StudentsList() {
   const router = useRouter();
+  const confirm = useConfirm();
+  const [searchInput, setSearchInput] = useState('');
+  const debouncedSearch = useDebounce(searchInput, 400);
   const {
     students,
     total,
@@ -28,49 +36,70 @@ export default function StudentsList() {
     error,
     params,
     setPage,
+    setLimit,
     setSearch,
     setFilter,
-    toggleSort,
     deleteStudent
   } = useStudents();
   const { classes } = useClasses();
 
+  useEffect(() => {
+    setSearch(debouncedSearch);
+  }, [debouncedSearch, setSearch]);
+
   // Get sections for the selected class
-  const selectedClass = classes.find(c => c.id === params.classId);
-  const availableSections = selectedClass?.sections || [];
+  const availableSections = useMemo(() => {
+    const selectedClass = classes.find(c => c.id === params.classId);
+    return selectedClass?.sections || [];
+  }, [classes, params.classId]);
 
-  const handleClassChange = (classId: string) => {
+  const handleClassChange = useCallback((classId: string) => {
     setFilter({ classId: classId || undefined, sectionId: undefined });
-  };
+  }, [setFilter]);
 
-  const handleSectionChange = (sectionId: string) => {
+  const handleSectionChange = useCallback((sectionId: string) => {
     setFilter({ sectionId: sectionId || undefined });
-  };
+  }, [setFilter]);
 
-  const handleDelete = async (id: string, name: string) => {
-    if (window.confirm(`Are you sure you want to delete student ${name}?`)) {
+  const handleLimitChange = useCallback((limitValue: number) => {
+    setLimit(limitValue);
+  }, [setLimit]);
+
+  const handleDelete = useCallback(async (id: string, name: string) => {
+    const confirmed = await confirm({
+      title: 'Kya aap sure hain?',
+      message: `Kya aap student ${name} ka record delete karna chahte hain?`,
+      confirmLabel: 'Haan, Delete Karein',
+      cancelLabel: 'Cancel',
+      variant: 'danger',
+    });
+    if (confirmed) {
       const success = await deleteStudent(id);
       if (success) {
-        alert('Student deleted successfully');
+        toast.success(`${name} ka student record delete ho gaya.`);
       } else {
-        alert('Failed to delete student');
+        toast.error('Student delete karne mein dikkat aayi. Kripya dubara try karein.');
       }
     }
-  };
+  }, [confirm, deleteStudent]);
 
-  const columns: Column<Student>[] = [
+  const columns = useMemo<Column<Student>[]>(() => [
     {
       header: 'Student',
       accessor: (student) => (
         <Link href={`/admin/students/${student.id}`} className="flex items-center gap-4 group cursor-pointer">
-          <div className="h-12 w-12 rounded-xl bg-gradient-to-tr from-primary/10 to-primary/5 text-primary flex items-center justify-center font-black border border-primary/10 group-hover:scale-110 transition-transform duration-300">
-            {student.firstName?.charAt(0)}{student.lastName?.charAt(0)}
+          <div className="h-12 w-12 rounded-xl bg-gradient-to-tr from-primary/10 to-primary/5 text-primary flex items-center justify-center font-black border border-primary/10 group-hover:scale-110 transition-transform duration-300 overflow-hidden shrink-0">
+            <AvatarThumbnail
+              src={student.user?.profilePicture || student.user?.avatar}
+              name={`${student.firstName || ''} ${student.lastName || ''}`}
+              size={48}
+            />
           </div>
-          <div className="flex flex-col">
-            <span className="text-sm font-black text-slate-900 dark:text-white tracking-tight group-hover:text-primary transition-colors">
+          <div className="flex flex-col min-w-0">
+            <span className="text-sm font-black text-slate-900 dark:text-white tracking-tight group-hover:text-primary transition-colors truncate">
               {student.firstName} {student.lastName}
             </span>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter truncate">
               {student.email}
             </span>
           </div>
@@ -133,7 +162,14 @@ export default function StudentsList() {
         </div>
       ),
     },
-  ];
+  ], [handleDelete]);
+
+  const pagination = useMemo(() => ({
+    total,
+    page: params.page || 1,
+    limit: params.limit || 10,
+    onPageChange: setPage,
+  }), [total, params.page, params.limit, setPage]);
 
   return (
       <>
@@ -203,6 +239,10 @@ export default function StudentsList() {
               </select>
               <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
             </div>
+            <Link href="/admin/students/bulk-import" className="flex items-center gap-2 px-4 py-3 bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 rounded-xl text-sm font-black hover:border-primary hover:text-primary transition-all">
+              <FileSpreadsheet size={18} />
+              Bulk Import
+            </Link>
             <Link href="/admin/students/add" className="flex items-center gap-2 px-6 py-3 bg-primary text-white rounded-xl text-sm font-black shadow-lg shadow-primary/20 hover:-translate-y-0.5 active:scale-95 transition-all">
               <UserPlus size={18} />
               Add Student
@@ -219,22 +259,37 @@ export default function StudentsList() {
               </span>
               <input
                 type="text"
+                value={searchInput}
                 placeholder="Search by name or ID..."
                 className="w-full pl-11 pr-5 py-3 bg-slate-50 dark:bg-slate-800 border-none rounded-xl text-sm font-bold placeholder:text-slate-400 focus:ring-2 focus:ring-primary/20 outline-none transition-all"
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => setSearchInput(e.target.value)}
               />
             </div>
 
             <div className="flex items-center gap-3 w-full lg:w-auto ml-auto">
+              <div className="relative">
+                <select
+                  aria-label="Rows per view"
+                  value={params.limit || 10}
+                  onChange={(e) => handleLimitChange(Number(e.target.value))}
+                  className="appearance-none pl-4 pr-9 py-3 bg-slate-50 dark:bg-slate-800 rounded-xl text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
+                >
+                  <option value={10}>10 / Page</option>
+                  <option value={25}>25 / Page</option>
+                  <option value={50}>50 (Virtual)</option>
+                  <option value={2000}>1000+ (Virtual Scroll)</option>
+                </select>
+                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={14} />
+              </div>
               <button 
-                onClick={() => alert('Filter system coming soon!')}
+                onClick={() => toast('Class aur section filters upar available hain.', { icon: 'ℹ️' })}
                 className="flex items-center gap-2 px-4 py-3 bg-slate-50 dark:bg-slate-800 rounded-xl text-sm font-bold text-slate-500 hover:text-primary transition-all active:scale-95"
               >
                 <Filter size={18} />
                 Filters
               </button>
               <button 
-                onClick={() => alert('More options coming soon!')}
+                onClick={() => toast('Bulk actions jaldi available honge.', { icon: '✨' })}
                 className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl text-slate-400 hover:text-primary transition-all active:scale-95"
               >
                 <MoreHorizontal size={18} />
@@ -243,17 +298,13 @@ export default function StudentsList() {
           </div>
         </div>
 
-        {/* Data Table */}
+        {/* Data Table (automatically virtualizes with react-window when >= 50 rows) */}
         <DataTable
           columns={columns}
           data={students}
           isLoading={loading}
-          pagination={{
-            total,
-            page: params.page || 1,
-            limit: params.limit || 10,
-            onPageChange: (page) => setPage(page),
-          }}
+          virtualize={(params.limit || 10) >= 50 || students.length >= 50}
+          pagination={pagination}
           emptyMessage="No students found."
         />
       </div>

@@ -1,12 +1,26 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import { useDebounce } from '@/hooks/useDebounce';
+
+const FeeReceiptModal = dynamic(
+    () => import('./FeeModals').then((m) => m.FeeReceiptModal),
+    { ssr: false }
+);
+const RecordFeePaymentModal = dynamic(
+    () => import('./FeeModals').then((m) => m.RecordFeePaymentModal),
+    { ssr: false }
+);
 import AuthGuard from '@/components/guards/AuthGuard';
 import RoleGuard from '@/components/guards/RoleGuard';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { USER_ROLES } from '@/utils/role-config';
 import { feesService } from '@/services/fees.service';
 import { apiClient } from '@/utils/api-client';
+import EmptyState from '@/components/ui/EmptyState';
+import ResponsiveDataView from '@/components/ui/ResponsiveTable';
+import Skeleton from '@/components/ui/Skeleton';
 import { toast } from 'react-hot-toast';
 import { format } from 'date-fns';
 import {
@@ -43,7 +57,9 @@ export default function FeeDashboard() {
     const [statsData, setStatsData] = useState<any>(null);
     const [allFees, setAllFees] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadingFees, setLoadingFees] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
+    const debouncedSearch = useDebounce(searchQuery, 400);
     const [statusFilter, setStatusFilter] = useState<'ALL' | 'PAID' | 'PENDING' | 'OVERDUE'>('ALL');
     const [classFilter, setClassFilter] = useState<string>('ALL');
     const [currentPage, setCurrentPage] = useState(1);
@@ -64,20 +80,27 @@ export default function FeeDashboard() {
     });
 
     const loadData = useCallback(async () => {
+        setLoading(true);
+        setLoadingFees(true);
+        // Progressive Loading: Stage 1 critical summary stats render first, Stage 2 fee ledger loads in parallel
         try {
-            setLoading(true);
-            const [statsRes, feesRes] = await Promise.all([
-                feesService.getDashboardStats(),
-                feesService.getFees({ limit: 100 }),
-            ]);
-
+            const statsRes = await feesService.getDashboardStats();
             setStatsData(statsRes);
-            setAllFees(feesRes.data || []);
         } catch (err: any) {
-            console.error('Failed to load fee data:', err);
-            toast.error(err.message || 'Failed to load financial records');
+            console.error('Failed to load fee stats:', err);
+            toast.error(err.message || 'Kuch technical dikkat aa gayi hai. Kripya dubara try karein.');
         } finally {
             setLoading(false);
+        }
+
+        try {
+            const feesRes = await feesService.getFees({ limit: 50 });
+            setAllFees(feesRes.data || []);
+        } catch (err: any) {
+            console.error('Failed to load fee ledger:', err);
+            toast.error(err.message || 'Fee ledger load karne mein dikkat aayi.');
+        } finally {
+            setLoadingFees(false);
         }
     }, []);
 
@@ -100,13 +123,13 @@ export default function FeeDashboard() {
         return Array.from(classesSet).sort();
     }, [allFees]);
 
-    // Filter fees based on search, status, and class
+    // Filter fees based on debounced search, status, and class
     const filteredFees = useMemo(() => {
+        const q = debouncedSearch.toLowerCase();
         return allFees.filter((fee) => {
             const sName = `${fee.student?.user?.firstName || ''} ${fee.student?.user?.lastName || ''}`.toLowerCase();
             const cName = (fee.student?.class?.name || '').toLowerCase();
             const fId = (fee.id || '').toLowerCase();
-            const q = searchQuery.toLowerCase();
 
             const matchesSearch = !q || sName.includes(q) || cName.includes(q) || fId.includes(q);
             if (!matchesSearch) return false;
@@ -116,7 +139,17 @@ export default function FeeDashboard() {
 
             return true;
         });
-    }, [allFees, searchQuery, statusFilter, classFilter]);
+    }, [allFees, debouncedSearch, statusFilter, classFilter]);
+
+    const { paidFeeCount, unpaidFeeCount } = useMemo(() => {
+        let paid = 0;
+        let unpaid = 0;
+        for (const f of allFees) {
+            if (f.status === 'PAID') paid += 1;
+            else unpaid += 1;
+        }
+        return { paidFeeCount: paid, unpaidFeeCount: unpaid };
+    }, [allFees]);
 
     // Pagination calculations
     const totalPages = Math.ceil(filteredFees.length / pageSize) || 1;
@@ -126,7 +159,7 @@ export default function FeeDashboard() {
     }, [filteredFees, currentPage]);
 
     // Quick payment submission
-    const handleRecordPayment = async (e: React.FormEvent) => {
+    const handleRecordPayment = useCallback(async (e: React.FormEvent) => {
         e.preventDefault();
         if (!newPayment.studentName.trim() || newPayment.amount <= 0) {
             toast.error('Please enter valid student name and amount');
@@ -150,27 +183,56 @@ export default function FeeDashboard() {
         } finally {
             setSubmittingPayment(false);
         }
-    };
+    }, [newPayment, loadData]);
 
-    // Mark pending or overdue fee as paid directly
-    const handleMarkAsPaid = async (feeId: string, studentName: string) => {
+    // Optimistic Update: immediately mark invoice as PAID in UI, then sync in background with rollback
+    const handleMarkAsPaid = useCallback(async (feeId: string, studentName: string) => {
+        const previousFees = allFees;
+        const previousStats = statsData;
+        const targetFee = allFees.find((f) => f.id === feeId);
+        const amount = Number(targetFee?.amount || 0);
+
+        setMarkingPaidId(feeId);
+        setAllFees((prev) =>
+            prev.map((f) =>
+                f.id === feeId ? { ...f, status: 'PAID', updatedAt: new Date().toISOString() } : f
+            )
+        );
+        if (targetFee && targetFee.status !== 'PAID') {
+            setStatsData((prev: any) => {
+                if (!prev?.statistics) return prev;
+                return {
+                    ...prev,
+                    statistics: {
+                        ...prev.statistics,
+                        totalCollected: Number(prev.statistics.totalCollected || 0) + amount,
+                        todayCollection: Number(prev.statistics.todayCollection || 0) + amount,
+                        outstandingBalance: Math.max(0, Number(prev.statistics.outstandingBalance || 0) - amount),
+                        overdueCount:
+                            targetFee.status === 'OVERDUE'
+                                ? Math.max(0, Number(prev.statistics.overdueCount || 0) - 1)
+                                : prev.statistics.overdueCount,
+                    },
+                };
+            });
+        }
+
         try {
-            setMarkingPaidId(feeId);
             await apiClient.patch(`/fees/${feeId}/mark-paid`, {});
-            toast.success(`Fee for ${studentName} marked as PAID!`);
-            await loadData();
+            toast.success(`${studentName} ki fee PAID mark ho gayi hai!`);
         } catch (err: any) {
-            console.error('Failed to mark fee as paid:', err);
-            toast.error(err.response?.data?.message || 'Failed to update payment status');
+            setAllFees(previousFees);
+            setStatsData(previousStats);
+            toast.error(err?.message || 'Fee status update karne mein dikkat aayi.');
         } finally {
             setMarkingPaidId(null);
         }
-    };
+    }, [allFees, statsData]);
 
     // Print Receipt
-    const handlePrint = () => {
+    const handlePrint = useCallback(() => {
         window.print();
-    };
+    }, []);
 
     // Calculate collection rate %
     const totalDues = (statistics.totalCollected || 0) + (statistics.outstandingBalance || 0);
@@ -184,11 +246,24 @@ export default function FeeDashboard() {
 
     if (loading && !statsData) {
         return (
-            <div className="flex flex-col h-96 items-center justify-center gap-4">
-                <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary border-t-transparent shadow-lg shadow-primary/20"></div>
-                <p className="text-sm font-bold text-slate-400 italic animate-pulse tracking-widest uppercase">
-                    Loading financial ledger...
-                </p>
+            <div className="space-y-6 animate-pulse pb-12">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="space-y-2">
+                        <Skeleton className="h-4 w-40 rounded" />
+                        <Skeleton className="h-9 w-64 rounded-xl" />
+                    </div>
+                    <div className="flex gap-3">
+                        <Skeleton className="h-11 w-36 rounded-2xl" />
+                        <Skeleton className="h-11 w-36 rounded-2xl" />
+                    </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+                    {[1, 2, 3, 4].map((i) => (
+                        <Skeleton key={i} className="h-32 w-full rounded-3xl" />
+                    ))}
+                </div>
+                <Skeleton className="h-72 w-full rounded-3xl" />
+                <Skeleton className="h-80 w-full rounded-3xl" />
             </div>
         );
     }
@@ -247,7 +322,7 @@ export default function FeeDashboard() {
                                 <h3 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight tabular-nums">
                                     ₹{Number(statistics.totalCollected || 0).toLocaleString('en-IN')}
                                 </h3>
-                                <p className="text-[10px] font-medium text-slate-400 mt-1.5">Across {allFees.filter(f => f.status === 'PAID').length} settled student fees</p>
+                                <p className="text-[10px] font-medium text-slate-400 mt-1.5">Across {paidFeeCount} settled student fees</p>
                             </div>
 
                             <div className="bg-white dark:bg-slate-900 p-5 rounded-[2rem] border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-all">
@@ -263,7 +338,7 @@ export default function FeeDashboard() {
                                 <h3 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight tabular-nums">
                                     ₹{Number(statistics.outstandingBalance || 0).toLocaleString('en-IN')}
                                 </h3>
-                                <p className="text-[10px] font-medium text-slate-400 mt-1.5">{allFees.filter(f => f.status !== 'PAID').length} unpaid fee accounts</p>
+                                <p className="text-[10px] font-medium text-slate-400 mt-1.5">{unpaidFeeCount} unpaid fee accounts</p>
                             </div>
 
                             <div className="bg-white dark:bg-slate-900 p-5 rounded-[2rem] border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-all">
@@ -528,8 +603,63 @@ export default function FeeDashboard() {
                                 </div>
                             </div>
 
-                            {/* Table */}
-                            <div className="overflow-x-auto">
+                            {/* Responsive Table (Mobile Card View + Tablet Sticky Columns) */}
+                            <ResponsiveDataView
+                                items={paginatedFees}
+                                isLoading={loadingFees && allFees.length === 0}
+                                className="p-4 md:p-0"
+                                emptyTitle="Koi fee record nahi mila"
+                                renderMobileCard={(fee: any) => {
+                                    const sName = `${fee.student?.user?.firstName || ''} ${fee.student?.user?.lastName || ''}`.trim() || 'Student';
+                                    const cName = fee.student?.class?.name || 'Standard';
+                                    const dateStr = fee.updatedAt || fee.dueDate || fee.createdAt;
+                                    const formattedDate = dateStr ? format(new Date(dateStr), 'dd MMM yyyy') : 'N/A';
+                                    const isMarkingThis = markingPaidId === fee.id;
+                                    return (
+                                        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 shadow-sm">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div>
+                                                    <p className="text-sm font-black text-slate-900 dark:text-white">{sName}</p>
+                                                    <p className="text-[11px] text-slate-400 font-bold">
+                                                        {cName} • #{fee.id.substring(fee.id.length - 8).toUpperCase()}
+                                                    </p>
+                                                </div>
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                                    fee.status === 'PAID' ? 'bg-emerald-500/10 text-emerald-600' :
+                                                    fee.status === 'OVERDUE' ? 'bg-rose-500/10 text-rose-600' :
+                                                    'bg-amber-500/10 text-amber-600'
+                                                }`}>
+                                                    {fee.status}
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                                <div>
+                                                    <span className="text-sm font-black text-slate-900 dark:text-white font-mono">
+                                                        ₹{Number(fee.amount).toLocaleString('en-IN')}
+                                                    </span>
+                                                    <span className="text-[10px] text-slate-400 block">{formattedDate}</span>
+                                                </div>
+                                                {fee.status === 'PAID' ? (
+                                                    <button
+                                                        onClick={() => setSelectedReceipt({ ...fee, studentName: sName, class: cName, date: dateStr })}
+                                                        className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary text-xs font-black"
+                                                    >
+                                                        Receipt
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        disabled={isMarkingThis}
+                                                        onClick={() => handleMarkAsPaid(fee.id, sName)}
+                                                        className="px-3 py-1.5 rounded-xl bg-emerald-500 text-white text-xs font-black"
+                                                    >
+                                                        {isMarkingThis ? '...' : 'Mark Paid'}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                }}
+                            >
                                 <table className="w-full text-left">
                                     <thead>
                                         <tr className="bg-slate-50 dark:bg-slate-800/50 text-slate-400 uppercase text-[10px] font-black tracking-[0.15em] border-b border-slate-100 dark:border-slate-800">
@@ -543,13 +673,23 @@ export default function FeeDashboard() {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                        {paginatedFees.length === 0 ? (
+                                        {loadingFees && allFees.length === 0 ? (
+                                            Array.from({ length: 5 }).map((_, idx) => (
+                                                <tr key={idx}>
+                                                    <td colSpan={7} className="px-5 py-3">
+                                                        <Skeleton className="h-10 w-full rounded-xl" />
+                                                    </td>
+                                                </tr>
+                                            ))
+                                        ) : paginatedFees.length === 0 ? (
                                             <tr>
-                                                <td colSpan={7} className="px-5 py-12 text-center">
-                                                    <div className="flex flex-col items-center gap-2 text-slate-400">
-                                                        <Receipt size={32} className="opacity-30" />
-                                                        <p className="text-xs font-black uppercase tracking-wider">No matching records found</p>
-                                                    </div>
+                                                <td colSpan={7} className="px-5 py-6">
+                                                    <EmptyState
+                                                        variant="fees"
+                                                        title="Koi fee record nahi mila"
+                                                        message="Search query ya status filter badal kar dubara dekhein."
+                                                        className="py-6"
+                                                    />
                                                 </td>
                                             </tr>
                                         ) : (
@@ -657,7 +797,7 @@ export default function FeeDashboard() {
                                         )}
                                     </tbody>
                                 </table>
-                            </div>
+                            </ResponsiveDataView>
 
                             {/* Pagination Controls */}
                             {totalPages > 1 && (
@@ -689,228 +829,25 @@ export default function FeeDashboard() {
                             )}
                         </div>
 
-                        {/* OFFICIAL FEE RECEIPT MODAL */}
+                        {/* OFFICIAL FEE RECEIPT MODAL (Lazy Loaded) */}
                         {selectedReceipt && (
-                            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in">
-                                <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-200 dark:border-slate-800 shadow-2xl max-w-xl w-full overflow-hidden p-8 space-y-6 animate-in zoom-in-95">
-                                    {/* Receipt Header */}
-                                    <div className="flex justify-between items-start pb-4 border-b border-slate-100 dark:border-slate-800">
-                                        <div className="flex items-center gap-3">
-                                            <div className="size-10 rounded-2xl bg-primary/10 flex items-center justify-center text-primary">
-                                                <Building2 size={20} />
-                                            </div>
-                                            <div>
-                                                <h3 className="text-base font-black text-slate-900 dark:text-white uppercase tracking-tight">
-                                                    Vidya Mandir Senior Secondary School
-                                                </h3>
-                                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                                                    Official Fee Payment Receipt
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <button
-                                            onClick={() => setSelectedReceipt(null)}
-                                            className="size-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-700"
-                                        >
-                                            <X size={16} />
-                                        </button>
-                                    </div>
-
-                                    {/* Receipt Info */}
-                                    <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-3">
-                                        <div className="flex justify-between items-center text-xs">
-                                            <span className="text-slate-400 font-bold uppercase text-[10px]">Receipt No:</span>
-                                            <span className="font-mono font-black text-slate-900 dark:text-white">
-                                                REC-2026-{(selectedReceipt.id || '000000').substring((selectedReceipt.id || '000000').length - 6).toUpperCase()}
-                                            </span>
-                                        </div>
-                                        <div className="flex justify-between items-center text-xs">
-                                            <span className="text-slate-400 font-bold uppercase text-[10px]">Student Name:</span>
-                                            <span className="font-black text-slate-900 dark:text-white uppercase">
-                                                {selectedReceipt.studentName}
-                                            </span>
-                                        </div>
-                                        <div className="flex justify-between items-center text-xs">
-                                            <span className="text-slate-400 font-bold uppercase text-[10px]">Class & Batch:</span>
-                                            <span className="font-bold text-slate-700 dark:text-slate-300">
-                                                {selectedReceipt.class}
-                                            </span>
-                                        </div>
-                                        <div className="flex justify-between items-center text-xs">
-                                            <span className="text-slate-400 font-bold uppercase text-[10px]">Payment Date:</span>
-                                            <span className="font-bold text-slate-700 dark:text-slate-300">
-                                                {selectedReceipt.date ? format(new Date(selectedReceipt.date), 'dd MMMM yyyy, hh:mm a') : 'N/A'}
-                                            </span>
-                                        </div>
-                                        <div className="flex justify-between items-center text-xs">
-                                            <span className="text-slate-400 font-bold uppercase text-[10px]">Payment Mode:</span>
-                                            <span className="font-bold text-slate-700 dark:text-slate-300">
-                                                Online / UPI Verified Transfer
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    {/* Fee Breakdown */}
-                                    <div className="space-y-2 border-t border-b border-slate-100 dark:border-slate-800 py-3.5">
-                                        <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
-                                            <span>Tuition Fee (Quarterly)</span>
-                                            <span className="font-mono">₹{(selectedReceipt.amount * 0.7).toLocaleString('en-IN')}</span>
-                                        </div>
-                                        <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
-                                            <span>Smart Classroom & Laboratory Charges</span>
-                                            <span className="font-mono">₹{(selectedReceipt.amount * 0.2).toLocaleString('en-IN')}</span>
-                                        </div>
-                                        <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
-                                            <span>Library, Sports & Co-Curricular</span>
-                                            <span className="font-mono">₹{(selectedReceipt.amount * 0.1).toLocaleString('en-IN')}</span>
-                                        </div>
-                                        <div className="flex justify-between text-sm font-black text-slate-900 dark:text-white pt-2 border-t border-dashed border-slate-200 dark:border-slate-700">
-                                            <span>Total Amount Settled:</span>
-                                            <span className="text-primary font-mono font-black text-base">₹{Number(selectedReceipt.amount).toLocaleString('en-IN')}</span>
-                                        </div>
-                                    </div>
-
-                                    {/* Actions */}
-                                    <div className="flex items-center justify-between gap-3 pt-2">
-                                        <Button
-                                            variant="secondary"
-                                            onClick={handlePrint}
-                                            className="rounded-xl px-5 py-2.5 h-auto text-xs font-black uppercase tracking-wider gap-2"
-                                        >
-                                            <Printer size={15} />
-                                            <span>Print Receipt</span>
-                                        </Button>
-
-                                        <button
-                                            onClick={() => setSelectedReceipt(null)}
-                                            className="px-6 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl text-xs font-black uppercase tracking-widest hover:opacity-90 transition-all"
-                                        >
-                                            Done
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
+                            <FeeReceiptModal
+                                selectedReceipt={selectedReceipt}
+                                onClose={() => setSelectedReceipt(null)}
+                                onPrint={handlePrint}
+                            />
                         )}
 
-                        {/* RECORD PAYMENT MODAL */}
+                        {/* RECORD PAYMENT MODAL (Lazy Loaded) */}
                         {isCollecting && (
-                            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in">
-                                <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-200 dark:border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden p-8 space-y-6 animate-in zoom-in-95">
-                                    <div className="flex justify-between items-start pb-4 border-b border-slate-100 dark:border-slate-800">
-                                        <div>
-                                            <h3 className="text-xl font-black text-slate-900 dark:text-white uppercase tracking-tight">
-                                                Record Student Fee Payment
-                                            </h3>
-                                            <p className="text-xs text-slate-400">Log an incoming offline/online student fee collection.</p>
-                                        </div>
-                                        <button
-                                            onClick={() => setIsCollecting(false)}
-                                            className="size-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-700"
-                                        >
-                                            <X size={16} />
-                                        </button>
-                                    </div>
-
-                                    <form onSubmit={handleRecordPayment} className="space-y-4">
-                                        <div className="space-y-1.5">
-                                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1">
-                                                Student Full Name *
-                                            </label>
-                                            <input
-                                                type="text"
-                                                required
-                                                value={newPayment.studentName}
-                                                onChange={(e) => setNewPayment({ ...newPayment, studentName: e.target.value })}
-                                                placeholder="e.g. Aarav Sharma"
-                                                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl py-3 px-5 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-primary uppercase transition-all"
-                                            />
-                                        </div>
-
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <div className="space-y-1.5">
-                                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1">
-                                                    Class & Grade
-                                                </label>
-                                                <select
-                                                    value={newPayment.className}
-                                                    onChange={(e) => setNewPayment({ ...newPayment, className: e.target.value })}
-                                                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl py-3 px-4 text-xs font-black uppercase text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-primary"
-                                                >
-                                                    <option value="Class 1st">Class 1st</option>
-                                                    <option value="Class 2nd">Class 2nd</option>
-                                                    <option value="Class 5th">Class 5th</option>
-                                                    <option value="Class 7th">Class 7th</option>
-                                                    <option value="Class 8th">Class 8th</option>
-                                                    <option value="Class 9th">Class 9th</option>
-                                                    <option value="Class 10th">Class 10th</option>
-                                                    <option value="Class 11th">Class 11th</option>
-                                                    <option value="Class 12th">Class 12th</option>
-                                                </select>
-                                            </div>
-
-                                            <div className="space-y-1.5">
-                                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1">
-                                                    Amount (₹) *
-                                                </label>
-                                                <input
-                                                    type="number"
-                                                    required
-                                                    value={newPayment.amount}
-                                                    onChange={(e) => setNewPayment({ ...newPayment, amount: Number(e.target.value) })}
-                                                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl py-3 px-4 text-sm font-black text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-primary"
-                                                />
-                                            </div>
-                                        </div>
-
-                                        <div className="space-y-1.5">
-                                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1">
-                                                Payment Mode
-                                            </label>
-                                            <select
-                                                value={newPayment.paymentMethod}
-                                                onChange={(e) => setNewPayment({ ...newPayment, paymentMethod: e.target.value })}
-                                                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl py-3 px-4 text-xs font-black uppercase text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-primary"
-                                            >
-                                                <option value="UPI / Online Transfer">UPI / Online Transfer (PhonePe/GPay)</option>
-                                                <option value="Bank NetBanking">Bank Transfer (NEFT / RTGS)</option>
-                                                <option value="Cash Deposit">Cash Deposit at Counter</option>
-                                                <option value="Cheque / DD">Cheque / Demand Draft</option>
-                                            </select>
-                                        </div>
-
-                                        <div className="space-y-1.5">
-                                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1">
-                                                Remarks
-                                            </label>
-                                            <input
-                                                type="text"
-                                                value={newPayment.remarks}
-                                                onChange={(e) => setNewPayment({ ...newPayment, remarks: e.target.value })}
-                                                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl py-3 px-4 text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-primary"
-                                            />
-                                        </div>
-
-                                        <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-                                            <Button
-                                                type="button"
-                                                variant="secondary"
-                                                onClick={() => setIsCollecting(false)}
-                                                className="rounded-xl px-5 py-2.5 h-auto text-xs font-black uppercase tracking-widest"
-                                            >
-                                                Cancel
-                                            </Button>
-                                            <Button
-                                                type="submit"
-                                                disabled={submittingPayment}
-                                                className="bg-primary hover:bg-primary/90 text-white rounded-xl px-7 py-2.5 h-auto text-xs font-black uppercase tracking-widest gap-2 shadow-xl shadow-primary/20"
-                                            >
-                                                <Check size={16} />
-                                                <span>Confirm Payment</span>
-                                            </Button>
-                                        </div>
-                                    </form>
-                                </div>
-                            </div>
+                            <RecordFeePaymentModal
+                                isOpen={isCollecting}
+                                newPayment={newPayment}
+                                setNewPayment={setNewPayment}
+                                submittingPayment={submittingPayment}
+                                onClose={() => setIsCollecting(false)}
+                                onSubmit={handleRecordPayment}
+                            />
                         )}
                     </div>
                 </>

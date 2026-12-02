@@ -35,6 +35,7 @@ import {
     ShieldCheck,
     LogOut
 } from 'lucide-react';
+import Skeleton from '@/components/ui/Skeleton';
 import { useAuth } from '@/hooks/useAuth';
 import { authService } from '@/services/auth.service';
 import { superAdminService } from '@/services/super-admin.service';
@@ -1019,9 +1020,10 @@ export default function ProfileView() {
                         </div>
 
                         {isLoadingAudit ? (
-                            <div className="py-12 flex flex-col items-center justify-center gap-3 text-slate-400">
-                                <RefreshCw size={24} className="animate-spin text-indigo-500" />
-                                <p className="text-xs font-semibold">Loading forensic audit records...</p>
+                            <div className="mt-4 space-y-3">
+                                {[1, 2, 3, 4].map((i) => (
+                                    <Skeleton key={i} className="h-14 w-full rounded-xl" />
+                                ))}
                             </div>
                         ) : filteredLogs.length > 0 ? (
                             <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">

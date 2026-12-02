@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     Plus,
     Search,
@@ -29,12 +30,22 @@ import { toast } from 'react-hot-toast';
 export default function TeacherMessages() {
     const [messages, setMessages] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const debouncedSearch = useDebounce(searchQuery, 350);
 
-    const chats = [
+    const chats = useMemo(() => [
         { id: 1, name: 'Principal Office', lastMsg: 'Syllabus review completed.', time: '10:30 AM', unread: 2, avatar: 'PO' },
         { id: 2, name: 'Mathematics Faculty', lastMsg: 'Meeting at 2 PM in Room 4.', time: '09:15 AM', unread: 0, avatar: 'MF' },
         { id: 3, name: 'Parent of John Doe', lastMsg: 'Regarding absence yesterday.', time: 'Yesterday', unread: 1, avatar: 'JD' },
-    ];
+    ], []);
+
+    const filteredChats = useMemo(() => {
+        const q = debouncedSearch.trim().toLowerCase();
+        if (!q) return chats;
+        return chats.filter(c =>
+            c.name.toLowerCase().includes(q) || c.lastMsg.toLowerCase().includes(q)
+        );
+    }, [chats, debouncedSearch]);
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500 pb-12 h-[calc(100vh-120px)] flex flex-col">
@@ -61,13 +72,15 @@ export default function TeacherMessages() {
                             <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-primary transition-colors" />
                             <input
                                 type="text"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Search..."
                                 className="w-full bg-slate-50 dark:bg-slate-800/50 border-none rounded-2xl py-3 pl-12 pr-6 text-xs font-bold text-slate-900 dark:text-white outline-none ring-1 ring-slate-100 dark:ring-slate-800 focus:ring-2 focus:ring-primary transition-all shadow-inner"
                             />
                         </div>
                     </div>
                     <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
-                        {chats.map(chat => (
+                        {filteredChats.map(chat => (
                             <div key={chat.id} className="p-6 rounded-[2rem] bg-slate-50/50 dark:bg-slate-800/30 hover:bg-white dark:hover:bg-slate-800 border-2 border-transparent hover:border-slate-100 transition-all cursor-pointer group flex items-center justify-between">
                                 <div className="flex items-center gap-4 truncate">
                                     <div className="size-12 rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-50 dark:border-slate-800 flex items-center justify-center text-[10px] font-black group-hover:bg-primary group-hover:text-white transition-all shadow-sm shrink-0">

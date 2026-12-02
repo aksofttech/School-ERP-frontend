@@ -1,3 +1,16 @@
-import { default as TeacherDocumentsModule } from '@/modules/admin/teachers/documents/TeacherDocuments';
+import React from 'react';
+import dynamic from 'next/dynamic';
+import AdminLayout from '@/components/layouts/AdminLayout';
+import { PageLoadingFallback } from '@/components/ui/PageLoadingFallback';
 
-export default TeacherDocumentsModule;
+const LazyPageModule = dynamic(() => import('@/modules/admin/teachers/documents/TeacherDocuments'), {
+  loading: () => <PageLoadingFallback />,
+});
+
+export default function Page() {
+  return <LazyPageModule />;
+}
+
+Page.getLayout = function getLayout(page: React.ReactElement) {
+  return <AdminLayout>{page}</AdminLayout>;
+};

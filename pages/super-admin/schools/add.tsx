@@ -1,15 +1,50 @@
-import { useState, ChangeEvent, FormEvent } from 'react';
+import { useState, useRef, useCallback, ChangeEvent, FormEvent } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
 import SuperAdminLayout from '@/components/layouts/SuperAdminLayout';
 import { superAdminService } from '@/services/super-admin.service';
+import { OptimizedImage } from '@/components/ui/OptimizedImage';
+import { convertImageToWebP } from '@/utils/image-optimizer';
+import {
+  validateEmailRealtime,
+  validatePhoneRealtime,
+  validateRequiredMinRealtime,
+  validateUploadFile,
+} from '@/utils/validation';
+import { toast } from 'react-hot-toast';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 
 export default function AddSchool() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
+  const { allowNextNavigation } = useUnsavedChanges(isDirty);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string | null>>({});
+  const [logoPreview, setLogoPreview] = useState<string>('');
+  const [logoInfo, setLogoInfo] = useState<string>('');
+  const logoInputRef = useRef<HTMLInputElement>(null);
+
+  const handleLogoUpload = useCallback(async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validationError = validateUploadFile(file, { imagesOnly: true });
+    if (validationError) {
+      setError(validationError);
+      toast.error(validationError);
+      e.target.value = '';
+      return;
+    }
+    try {
+      const converted = await convertImageToWebP(file);
+      setLogoPreview(converted.thumbnailPreviewUrl || converted.previewUrl);
+      setLogoInfo(`${converted.webpFile.name} (${Math.max(1, Math.round(converted.thumbnailFile.size / 1024))} KB thumb)`);
+    } catch {
+      setError('Failed to process selected logo image.');
+    }
+  }, []);
 
   const [formData, setFormData] = useState({
     // Identity
@@ -36,25 +71,48 @@ export default function AddSchool() {
 
   const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
+    setIsDirty(true);
     setFormData(prev => ({ ...prev, [name]: value }));
+
+    if (name === 'name') {
+      setFieldErrors(prev => ({ ...prev, name: validateRequiredMinRealtime(value, 3, 'School name') }));
+    } else if (name === 'email') {
+      setFieldErrors(prev => ({ ...prev, email: validateEmailRealtime(value) }));
+    } else if (name === 'adminEmail') {
+      setFieldErrors(prev => ({ ...prev, adminEmail: validateEmailRealtime(value) }));
+    } else if (name === 'phone') {
+      setFieldErrors(prev => ({ ...prev, phone: validatePhoneRealtime(value, false) }));
+    }
   };
 
   const handleCheckboxChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { name, checked } = e.target;
+    setIsDirty(true);
     setFormData(prev => ({ ...prev, [name]: checked }));
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    const nextErrors = {
+      name: validateRequiredMinRealtime(formData.name, 3, 'School name'),
+      email: validateEmailRealtime(formData.email),
+      adminEmail: validateEmailRealtime(formData.adminEmail),
+      phone: validatePhoneRealtime(formData.phone, false),
+    };
+    setFieldErrors(nextErrors);
+    if (Object.values(nextErrors).some(Boolean)) {
+      toast.error('Kripya highlighted fields ko thik karein.');
+      return;
+    }
+
     setLoading(true);
     setError('');
 
     try {
-      if (!formData.name || !formData.email || !formData.adminEmail) {
-        throw new Error('Please fill in all required fields (Name, School Email, Admin Email)');
-      }
-
       await superAdminService.createSchool(formData);
+      allowNextNavigation();
+      setIsDirty(false);
+      toast.success('School successfully onboard ho gaya!');
       setSuccess(true);
       // Auto redirect after success
       setTimeout(() => {
@@ -262,17 +320,19 @@ export default function AddSchool() {
                         className="w-full bg-slate-50 dark:bg-slate-900 border-none rounded-2xl px-5 py-4 text-sm font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-primary/20 transition-all placeholder:text-slate-400 outline-none"
                         placeholder="admin@school.edu"
                       />
+                      {fieldErrors.email && <p className="mt-1.5 text-xs font-semibold text-rose-500 px-1">{fieldErrors.email}</p>}
                     </div>
                     <div>
-                      <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2 px-1">Contact Phone</label>
+                      <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2 px-1">Contact Phone (10 Digits)</label>
                       <input
                         type="tel"
                         name="phone"
                         value={formData.phone}
                         onChange={handleChange}
                         className="w-full bg-slate-50 dark:bg-slate-900 border-none rounded-2xl px-5 py-4 text-sm font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-primary/20 transition-all placeholder:text-slate-400 outline-none"
-                        placeholder="+1-555-0123"
+                        placeholder="9876543210"
                       />
+                      {fieldErrors.phone && <p className="mt-1.5 text-xs font-semibold text-rose-500 px-1">{fieldErrors.phone}</p>}
                     </div>
                   </div>
                 </div>
@@ -289,12 +349,45 @@ export default function AddSchool() {
                   </span>
                   Visual Profile
                 </h2>
-                <div className="flex flex-col items-center justify-center border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl p-8 hover:border-primary group cursor-pointer transition-all bg-slate-50/50 dark:bg-slate-900/30">
-                  <div className="h-20 w-20 rounded-2xl bg-white dark:bg-slate-800 shadow-lg flex items-center justify-center text-slate-300 group-hover:scale-110 group-hover:text-primary transition-all duration-300 mb-4">
-                    <span className="material-icons-round text-4xl">add_photo_alternate</span>
-                  </div>
-                  <p className="text-sm font-bold text-slate-600 dark:text-slate-400">Upload Institution Logo</p>
-                  <p className="text-[10px] font-black uppercase text-slate-400 mt-2 tracking-widest">PNG or JPG • Max 2MB</p>
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                  onChange={handleLogoUpload}
+                  className="hidden"
+                />
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => logoInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      logoInputRef.current?.click();
+                    }
+                  }}
+                  className="flex flex-col items-center justify-center border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl p-8 hover:border-primary group cursor-pointer transition-all bg-slate-50/50 dark:bg-slate-900/30"
+                >
+                  {logoPreview ? (
+                    <OptimizedImage
+                      src={logoPreview}
+                      alt="Institution logo WebP thumbnail"
+                      thumbnail
+                      width={80}
+                      height={80}
+                      className="h-20 w-20 rounded-2xl object-cover shadow-lg mb-4"
+                    />
+                  ) : (
+                    <div className="h-20 w-20 rounded-2xl bg-white dark:bg-slate-800 shadow-lg flex items-center justify-center text-slate-300 group-hover:scale-110 group-hover:text-primary transition-all duration-300 mb-4">
+                      <span className="material-icons-round text-4xl">add_photo_alternate</span>
+                    </div>
+                  )}
+                  <p className="text-sm font-bold text-slate-600 dark:text-slate-400">
+                    {logoPreview ? 'Change Institution Logo' : 'Upload Institution Logo'}
+                  </p>
+                  <p className="text-[10px] font-black uppercase text-slate-400 mt-2 tracking-widest">
+                    {logoInfo || 'JPEG or PNG • Max 5MB'}
+                  </p>
                 </div>
               </div>
 

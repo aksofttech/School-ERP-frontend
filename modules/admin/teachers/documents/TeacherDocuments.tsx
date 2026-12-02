@@ -1,9 +1,14 @@
-import React from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Head from 'next/head';
-import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/router';
 import AdminLayout from '@/components/layouts/AdminLayout';
 import { useTeacher } from '@/hooks/useTeacher';
+import { useDebounce } from '@/hooks/useDebounce';
+import { convertImageToWebP, isImageMimeOrName } from '@/utils/image-optimizer';
+import { validateUploadFile } from '@/utils/validation';
+import { useConfirm } from '@/contexts/ConfirmContext';
+import { toast } from 'react-hot-toast';
+import { OptimizedImage } from '@/components/ui/OptimizedImage';
 import { teachersService } from '@/services/teachers.service';
 import { documentsService } from '@/services/documents.service';
 import Skeleton from '@/components/ui/Skeleton';
@@ -27,6 +32,7 @@ import {
 
 export default function TeacherDocuments() {
     const router = useRouter();
+    const confirm = useConfirm();
     const { id } = router.query;
     const { teacher, loading: teacherLoading, error: teacherError } = useTeacher(id);
     const [documents, setDocuments] = useState<DocumentType[]>([]);
@@ -34,6 +40,7 @@ export default function TeacherDocuments() {
     const [error, setError] = useState<string | null>(null);
     const [uploading, setUploading] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearchTerm = useDebounce(searchTerm, 350);
 
     const fetchDocuments = useCallback(async () => {
         if (!id || typeof id !== 'string') return;
@@ -53,40 +60,66 @@ export default function TeacherDocuments() {
         fetchDocuments();
     }, [fetchDocuments]);
 
-    const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (!e.target.files || !e.target.files[0] || !id || typeof id !== 'string') return;
 
+        const selectedFile = e.target.files[0];
+        const validationError = validateUploadFile(selectedFile);
+        if (validationError) {
+            setError(validationError);
+            toast.error(validationError);
+            e.target.value = '';
+            return;
+        }
+
         setUploading(true);
+        setError(null);
         const formData = new FormData();
-        formData.append('file', e.target.files[0]);
-        formData.append('teacherId', id);
-        formData.append('type', 'TEACHER_DOCUMENT');
 
         try {
+            formData.append('file', selectedFile);
+            formData.append('teacherId', id);
+            formData.append('type', 'TEACHER_DOCUMENT');
+
             await documentsService.upload(formData);
+            toast.success('Document uploaded successfully!');
             await fetchDocuments();
             // Reset input
             e.target.value = '';
         } catch (err: any) {
-            setError(err.message || 'File injection sequence failed. Protocol aborted.');
+            const message = err.message || 'File upload failed.';
+            setError(message);
+            toast.error(message);
         } finally {
             setUploading(false);
         }
-    };
+    }, [id, fetchDocuments]);
 
-    const handleDelete = async (docId: string) => {
-        if (!confirm('Permanent data erasure initiated. Confirm deletion protocol?')) return;
+    const handleDelete = useCallback(async (docId: string) => {
+        const confirmed = await confirm({
+            title: 'Kya aap sure hain?',
+            message: 'Kya aap is faculty document ko permanently delete karna chahte hain?',
+            confirmLabel: 'Haan, Delete Karein',
+            cancelLabel: 'Cancel',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         try {
             await documentsService.delete(docId);
+            toast.success('Document delete ho gaya.');
             await fetchDocuments();
         } catch (err: any) {
             setError(err.message || 'Data erasure sequence failed.');
         }
-    };
+    }, [confirm, fetchDocuments]);
 
-    const filteredDocs = documents.filter(doc =>
-        doc.name.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const filteredDocs = useMemo(() => {
+        const q = debouncedSearchTerm.toLowerCase();
+        if (!q) return documents;
+        return documents.filter(doc =>
+            doc.name.toLowerCase().includes(q)
+        );
+    }, [documents, debouncedSearchTerm]);
 
     if (teacherLoading) return (
       <>
@@ -104,7 +137,7 @@ export default function TeacherDocuments() {
     const teacherName = `${teacher?.firstName} ${teacher?.lastName}`;
 
     return (
-        <AdminLayout title={`Archives: ${teacherName}`}>
+        <>
             <Head>
                 <title>Archives - {teacherName} - EduCore</title>
             </Head>
@@ -123,7 +156,7 @@ export default function TeacherDocuments() {
                     <label className="px-8 py-4 bg-primary text-white rounded-2xl font-black text-sm shadow-xl shadow-primary/20 hover:-translate-y-1 active:scale-95 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50">
                         {uploading ? <Clock className="animate-spin" size={18} /> : <Plus size={18} />}
                         {uploading ? 'Injecting Data...' : 'Initialize Upload'}
-                        <input type="file" className="hidden" onChange={handleUpload} disabled={uploading} />
+                        <input type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" className="hidden" onChange={handleUpload} disabled={uploading} />
                     </label>
                 </div>
             </div>
@@ -166,8 +199,20 @@ export default function TeacherDocuments() {
                             <div className="absolute -top-10 -right-10 size-32 bg-primary/5 rounded-full blur-3xl group-hover:bg-primary/10 transition-colors" />
 
                             <div className="flex justify-between items-start mb-6">
-                                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
-                                    <FileText size={28} />
+                                <div className="p-2 rounded-2xl bg-slate-50 dark:bg-slate-800 group-hover:bg-primary/10 group-hover:text-primary transition-colors overflow-hidden size-14 flex items-center justify-center">
+                                    {isImageMimeOrName(doc.name || doc.type || doc.url) ? (
+                                        <OptimizedImage
+                                            src={(doc as any).thumbnailUrl || doc.url}
+                                            alt={doc.name}
+                                            thumbnail
+                                            width={56}
+                                            height={56}
+                                            className="size-full object-cover rounded-xl"
+                                            fallback={<FileText size={28} />}
+                                        />
+                                    ) : (
+                                        <FileText size={28} />
+                                    )}
                                 </div>
                                 <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-all translate-x-4 group-hover:translate-x-0">
                                     <button
@@ -227,7 +272,7 @@ export default function TeacherDocuments() {
                     </div>
                     <label className="px-10 py-4 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em] shadow-xl hover:-translate-y-1 active:scale-95 transition-all cursor-pointer">
                         Initialize Archival Sequence
-                        <input type="file" className="hidden" onChange={handleUpload} disabled={uploading} />
+                        <input type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" className="hidden" onChange={handleUpload} disabled={uploading} />
                     </label>
                 </div>
             )}
@@ -246,7 +291,7 @@ export default function TeacherDocuments() {
                 </button>
             </div>
 
-        </AdminLayout>
+        </>
     );
 }
 

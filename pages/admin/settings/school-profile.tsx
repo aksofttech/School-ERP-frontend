@@ -1,10 +1,26 @@
+import { useState, ChangeEvent } from 'react';
 import Head from 'next/head';
 import AuthGuard from '@/components/guards/AuthGuard';
 import RoleGuard from '@/components/guards/RoleGuard';
 import AdminLayout from '@/components/layouts/AdminLayout';
+import { OptimizedImage } from '@/components/ui/OptimizedImage';
+import { convertImageToWebP } from '@/utils/image-optimizer';
 import { USER_ROLES } from '@/utils/role-config';
 
 export default function SchoolProfile() {
+  const [logoPreview, setLogoPreview] = useState<string>('');
+
+  const handleLogoChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const { thumbnailPreviewUrl } = await convertImageToWebP(file);
+      setLogoPreview(thumbnailPreviewUrl);
+    } catch {
+      // Fallback to object URL if canvas conversion fails
+      setLogoPreview(URL.createObjectURL(file));
+    }
+  };
   return (
     <AuthGuard>
       <RoleGuard allowedRoles={[USER_ROLES.SUPER_ADMIN, USER_ROLES.SCHOOL_ADMIN]}>
@@ -161,7 +177,18 @@ export default function SchoolProfile() {
                     <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2 block">School Logo</label>
                     <div className="flex items-start gap-4">
                       <div className="size-20 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-center overflow-hidden shrink-0">
-                        <span className="material-symbols-outlined text-4xl text-slate-400">school</span>
+                        {logoPreview ? (
+                          <OptimizedImage
+                            src={logoPreview}
+                            alt="School Logo Thumbnail"
+                            thumbnail
+                            width={80}
+                            height={80}
+                            className="size-full object-cover"
+                          />
+                        ) : (
+                          <span className="material-symbols-outlined text-4xl text-slate-400">school</span>
+                        )}
                       </div>
                       <div className="flex-1">
                         <div className="flex justify-center rounded-lg border border-dashed border-slate-300 dark:border-slate-600 px-6 py-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer">
@@ -170,11 +197,11 @@ export default function SchoolProfile() {
                             <div className="mt-2 flex text-sm leading-6 text-slate-600 dark:text-slate-400">
                               <label className="relative cursor-pointer rounded-md bg-transparent font-semibold text-primary hover:text-blue-500">
                                 <span>Upload a file</span>
-                                <input className="sr-only" type="file" />
+                                <input className="sr-only" type="file" accept="image/*" onChange={handleLogoChange} />
                               </label>
                               <p className="pl-1">or drag and drop</p>
                             </div>
-                            <p className="text-xs leading-5 text-slate-500 dark:text-slate-500">PNG, JPG, GIF up to 5MB</p>
+                            <p className="text-xs leading-5 text-slate-500 dark:text-slate-500">WebP, PNG, JPG up to 5MB (auto-converted to WebP)</p>
                           </div>
                         </div>
                       </div>

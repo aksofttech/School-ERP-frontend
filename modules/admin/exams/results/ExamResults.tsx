@@ -17,6 +17,7 @@ import Link from 'next/link';
 import Button from '@/components/ui/Button';
 import { examsService } from '@/services/exams.service';
 import { Exam } from '@/utils/types';
+import { useSetNavigation } from '@/contexts/NavigationContext';
 import Skeleton from '@/components/ui/Skeleton';
 import StatCard from '@/components/ui/StatCard';
 import AdminLayout from '@/components/layouts/AdminLayout';
@@ -30,6 +31,19 @@ export default function ExamResults() {
   const { id } = router.query;
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+
+  useSetNavigation(
+    data?.exam ? {
+      breadcrumbs: [
+        { label: 'Home', href: '/admin/dashboard' },
+        { label: 'Exams', href: '/admin/exams' },
+        ...(data.class?.name ? [{ label: data.class.name, href: '/admin/exams' }] : []),
+        { label: data.exam.name },
+        { label: 'Results' },
+      ],
+    } : {},
+    [data]
+  );
 
   useEffect(() => {
     if (id) {

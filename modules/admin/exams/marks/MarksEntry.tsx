@@ -16,7 +16,13 @@ import Button from '@/components/ui/Button';
 import { examsService } from '@/services/exams.service';
 import { studentsService } from '@/services/students.service';
 import { Exam, Student } from '@/utils/types';
+import { useSetNavigation } from '@/contexts/NavigationContext';
 import Skeleton from '@/components/ui/Skeleton';
+import ResponsiveDataView from '@/components/ui/ResponsiveTable';
+import DraftStatusBanner from '@/components/ui/DraftStatusBanner';
+import { useAutoSaveDraft } from '@/hooks/useAutoSaveDraft';
+import { useOfflineQueue } from '@/contexts/OfflineQueueContext';
+import { isOfflineOrNetworkError } from '@/utils/offline-queue';
 
 interface MarkEntry {
     studentId: string;
@@ -31,6 +37,35 @@ export default function MarksEntry() {
     const [marks, setMarks] = useState<Record<string, number>>({});
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const { isOnline, enqueueMutation } = useOfflineQueue();
+
+    const marksDraft = useAutoSaveDraft<Record<string, number>>({
+        draftKey: `admin-marks-entry:${id || 'none'}`,
+        data: marks,
+        enabled: Boolean(id) && students.length > 0,
+        intervalMs: 5000,
+        isEmpty: (m) => Object.keys(m).length === 0,
+    });
+
+    const handleRestoreMarksDraft = () => {
+        const draft = marksDraft.consumeDraft();
+        if (!draft) return;
+        setMarks((prev) => ({ ...prev, ...draft }));
+        toast.success('Marks draft restore kar diya gaya!');
+    };
+
+    useSetNavigation(
+        exam ? {
+            breadcrumbs: [
+                { label: 'Home', href: '/admin/dashboard' },
+                { label: 'Exams', href: '/admin/exams' },
+                ...(exam.class?.name ? [{ label: exam.class.name, href: '/admin/exams' }] : []),
+                { label: exam.name },
+                { label: 'Marks Entry' },
+            ],
+        } : {},
+        [exam]
+    );
 
     useEffect(() => {
         if (id) {
@@ -83,16 +118,39 @@ export default function MarksEntry() {
     };
 
     const onSave = async () => {
+        const payload = Object.entries(marks).map(([studentId, m]) => ({
+            studentId,
+            marks: m
+        }));
+
+        if (!isOnline) {
+            enqueueMutation(
+                'MARKS_SAVE',
+                `Exam Marks: ${exam?.name || id}`,
+                { examId: id as string, marks: payload },
+                { deduplicateKey: `admin-marks:${id}` },
+            );
+            marksDraft.clearDraft();
+            return;
+        }
+
         setSaving(true);
         try {
-            const payload = Object.entries(marks).map(([studentId, marks]) => ({
-                studentId,
-                marks
-            }));
             await examsService.saveMarks(id as string, payload);
+            marksDraft.clearDraft();
             toast.success('Performance nodes synchronized successfully.');
             router.push('/admin/exams');
         } catch (error: any) {
+            if (isOfflineOrNetworkError(error)) {
+                enqueueMutation(
+                    'MARKS_SAVE',
+                    `Exam Marks: ${exam?.name || id}`,
+                    { examId: id as string, marks: payload },
+                    { deduplicateKey: `admin-marks:${id}` },
+                );
+                marksDraft.clearDraft();
+                return;
+            }
             toast.error(error.message || 'Failed to synchronize marks');
         } finally {
             setSaving(false);
@@ -161,7 +219,47 @@ export default function MarksEntry() {
                     </div>
                 </div>
 
-                <div className="overflow-x-auto">
+                <div className="px-6 pt-4">
+                    <DraftStatusBanner
+                        hasSavedDraft={marksDraft.hasSavedDraft}
+                        draftSavedAt={marksDraft.draftSavedAt}
+                        lastSavedAt={marksDraft.lastSavedAt}
+                        onRestore={handleRestoreMarksDraft}
+                        onDiscard={marksDraft.clearDraft}
+                        label="Is exam ke marks ka unsaved draft mila"
+                    />
+                </div>
+
+                <ResponsiveDataView
+                    items={students}
+                    className="p-4 md:p-0"
+                    emptyTitle="Koi student nahi mila"
+                    renderMobileCard={(student: any) => (
+                        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 shadow-sm">
+                            <div className="flex items-center justify-between gap-2">
+                                <div>
+                                    <p className="text-sm font-black text-slate-900 dark:text-white">
+                                        {student.user.firstName} {student.user.lastName}
+                                    </p>
+                                    <p className="text-[11px] font-mono text-primary font-bold">Roll #{student.rollNumber || 'N/A'}</p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        max={exam.totalMarks}
+                                        step="0.5"
+                                        value={marks[student.id] !== undefined ? marks[student.id] : ''}
+                                        onChange={(e) => handleMarkChange(student.id, e.target.value)}
+                                        className="w-20 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-center font-black text-slate-900 dark:text-white text-xs"
+                                        placeholder="---"
+                                    />
+                                    <span className="text-xs font-black text-slate-400">/ {exam.totalMarks}</span>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                >
                     <table className="w-full border-collapse">
                         <thead>
                             <tr className="border-b border-slate-100 dark:border-slate-800">
@@ -212,7 +310,7 @@ export default function MarksEntry() {
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </ResponsiveDataView>
             </div>
         </div>
     );

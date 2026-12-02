@@ -1,10 +1,16 @@
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
-import ExamForm from '@/modules/admin/exams/form/ExamForm';
+import dynamic from 'next/dynamic';
 import { examsService } from '@/services/exams.service';
 import Skeleton from '@/components/ui/Skeleton';
 import AdminLayout from '@/components/layouts/AdminLayout';
+import { PageLoadingFallback } from '@/components/ui/PageLoadingFallback';
 import { Exam } from '@/utils/types';
+
+const ExamForm = dynamic(
+    () => import('@/modules/admin/exams/form/ExamForm'),
+    { loading: () => <PageLoadingFallback /> }
+);
 
 export default function EditExamPage() {
     const router = useRouter();

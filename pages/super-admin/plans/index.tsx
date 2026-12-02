@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import SuperAdminLayout from '@/components/layouts/SuperAdminLayout';
 import { superAdminService } from '@/services/super-admin.service';
+import { useConfirm } from '@/contexts/ConfirmContext';
 import { toast } from 'react-hot-toast';
+import type { PlanFormState } from '@/modules/super-admin/plans/PlanFormModal';
+
+const PlanFormModal = dynamic(() => import('@/modules/super-admin/plans/PlanFormModal'), { ssr: false });
 import {
     CreditCard,
     Plus,
@@ -70,6 +75,7 @@ const PLAN_DEFAULT_FEATURES: Record<string, string[]> = {
 };
 
 export default function PlansList() {
+    const confirm = useConfirm();
     const [plans, setPlans] = useState<Plan[]>([]);
     const [loading, setLoading] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
@@ -185,7 +191,14 @@ export default function PlansList() {
     };
 
     const handleDeletePlan = async (plan: Plan) => {
-        if (!confirm(`Are you sure you want to delete the plan "${plan.name}"?`)) return;
+        const confirmed = await confirm({
+            title: 'Kya aap sure hain?',
+            message: `Kya aap subscription plan "${plan.name}" ko delete karna chahte hain?`,
+            confirmLabel: 'Haan, Delete Karein',
+            cancelLabel: 'Cancel',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         try {
             await superAdminService.deletePlan(plan.id);
             toast.success(`Plan "${plan.name}" deleted.`);
@@ -417,220 +430,20 @@ export default function PlansList() {
                 )}
             </div>
 
-            {/* Create Plan Modal */}
-            {isCreateOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in">
-                    <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 lg:p-8 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-6">
-                        <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-                            <div className="flex items-center gap-3">
-                                <div className="p-2 bg-indigo-500/10 text-indigo-600 rounded-xl">
-                                    <Plus size={20} />
-                                </div>
-                                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                                    Draft New Subscription Tier
-                                </h3>
-                            </div>
-                            <button
-                                onClick={() => setIsCreateOpen(false)}
-                                className="p-2 text-slate-400 hover:text-slate-600 rounded-xl"
-                            >
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleSubmitCreate} className="space-y-4">
-                            <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                                    Plan Tier Name *
-                                </label>
-                                <input
-                                    type="text"
-                                    required
-                                    placeholder="e.g. Premium Growth, Enterprise Plus"
-                                    value={formData.name}
-                                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                />
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                                        Price (₹ INR) *
-                                    </label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="1"
-                                        required
-                                        placeholder="e.g. 4999 (0 for free)"
-                                        value={formData.price}
-                                        onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                                        className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                                        Duration (Months)
-                                    </label>
-                                    <select
-                                        value={formData.duration}
-                                        onChange={(e) => setFormData({ ...formData, duration: e.target.value })}
-                                        className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                    >
-                                        <option value="1">1 Month (Monthly)</option>
-                                        <option value="3">3 Months (Quarterly)</option>
-                                        <option value="6">6 Months (Half-Yearly)</option>
-                                        <option value="12">12 Months (Annually)</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                                    Description
-                                </label>
-                                <textarea
-                                    rows={3}
-                                    placeholder="Brief summary of who this plan is for and key advantages..."
-                                    value={formData.description}
-                                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
-                                />
-                            </div>
-
-                            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-                                <button
-                                    type="button"
-                                    onClick={() => setIsCreateOpen(false)}
-                                    className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={submitting}
-                                    className="px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-600/30 disabled:opacity-50"
-                                >
-                                    {submitting ? 'Creating...' : 'Create Subscription Tier'}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-
-            {/* Edit Plan Modal */}
-            {editingPlan && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in">
-                    <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 lg:p-8 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-6">
-                        <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-                            <div className="flex items-center gap-3">
-                                <div className="p-2 bg-indigo-500/10 text-indigo-600 rounded-xl">
-                                    <Edit3 size={20} />
-                                </div>
-                                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                                    Edit Plan: {editingPlan.name}
-                                </h3>
-                            </div>
-                            <button
-                                onClick={() => setEditingPlan(null)}
-                                className="p-2 text-slate-400 hover:text-slate-600 rounded-xl"
-                            >
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleSubmitEdit} className="space-y-4">
-                            <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                                    Plan Name *
-                                </label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={formData.name}
-                                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                />
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                                        Price (₹ INR) *
-                                    </label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="1"
-                                        required
-                                        value={formData.price}
-                                        onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                                        className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                                        Duration (Months)
-                                    </label>
-                                    <select
-                                        value={formData.duration}
-                                        onChange={(e) => setFormData({ ...formData, duration: e.target.value })}
-                                        className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                    >
-                                        <option value="1">1 Month (Monthly)</option>
-                                        <option value="3">3 Months (Quarterly)</option>
-                                        <option value="6">6 Months (Half-Yearly)</option>
-                                        <option value="12">12 Months (Annually)</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                                    Description
-                                </label>
-                                <textarea
-                                    rows={3}
-                                    value={formData.description}
-                                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
-                                />
-                            </div>
-
-                            <div className="flex items-center gap-3 pt-2">
-                                <input
-                                    type="checkbox"
-                                    id="planActive"
-                                    checked={formData.isActive}
-                                    onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
-                                    className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500"
-                                />
-                                <label htmlFor="planActive" className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                    Active for new school subscriptions
-                                </label>
-                            </div>
-
-                            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-                                <button
-                                    type="button"
-                                    onClick={() => setEditingPlan(null)}
-                                    className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={submitting}
-                                    className="px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-600/30 disabled:opacity-50"
-                                >
-                                    {submitting ? 'Saving...' : 'Save Changes'}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
+            {/* Lazy-loaded Plan Create/Edit Modal */}
+            {(isCreateOpen || editingPlan) && (
+                <PlanFormModal
+                    mode={editingPlan ? 'edit' : 'create'}
+                    editingPlanName={editingPlan?.name}
+                    formData={formData as PlanFormState}
+                    submitting={submitting}
+                    onChange={setFormData}
+                    onSubmit={editingPlan ? handleSubmitEdit : handleSubmitCreate}
+                    onClose={() => {
+                        setIsCreateOpen(false);
+                        setEditingPlan(null);
+                    }}
+                />
             )}
         </SuperAdminLayout>
     );

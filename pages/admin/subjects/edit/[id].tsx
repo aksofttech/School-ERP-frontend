@@ -1,3 +1,16 @@
-import { default as EditSubjectModule } from '@/modules/admin/academic/subjects/EditSubject';
+import React from 'react';
+import dynamic from 'next/dynamic';
+import AdminLayout from '@/components/layouts/AdminLayout';
+import { PageLoadingFallback } from '@/components/ui/PageLoadingFallback';
 
-export default EditSubjectModule;
+const LazyPageModule = dynamic(() => import('@/modules/admin/academic/subjects/EditSubject'), {
+  loading: () => <PageLoadingFallback />,
+});
+
+export default function Page() {
+  return <LazyPageModule />;
+}
+
+Page.getLayout = function getLayout(page: React.ReactElement) {
+  return <AdminLayout>{page}</AdminLayout>;
+};

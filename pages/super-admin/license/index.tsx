@@ -1,8 +1,14 @@
 import Head from 'next/head';
+import dynamic from 'next/dynamic';
 import SuperAdminLayout from '@/components/layouts/SuperAdminLayout';
-import LicenseManagement from '@/modules/super-admin/license/LicenseManagement';
+import { PageLoadingFallback } from '@/components/ui/PageLoadingFallback';
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
+
+const LicenseManagement = dynamic(
+    () => import('@/modules/super-admin/license/LicenseManagement'),
+    { loading: () => <PageLoadingFallback /> }
+);
 
 export default function LicenseManagementPage() {
     return (

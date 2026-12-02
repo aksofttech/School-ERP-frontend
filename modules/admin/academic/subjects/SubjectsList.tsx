@@ -1,6 +1,6 @@
-import React from 'react';
-import { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import Head from 'next/head';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
     BookOpen,
     Plus,
@@ -51,6 +51,7 @@ export default function SubjectsList() {
     const [activeTab, setActiveTab] = useState<'matrix' | 'create'>('matrix');
     const [registering, setRegistering] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearch = useDebounce(searchTerm, 350);
 
     const { register, handleSubmit, reset } = useForm<SubjectFormValues>({
         resolver: zodResolver(subjectSchema),
@@ -71,10 +72,14 @@ export default function SubjectsList() {
         }
     };
 
-    const filteredSubjects = subjects.filter(s => 
-        s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (s.code && s.code.toLowerCase().includes(searchTerm.toLowerCase()))
-    );
+    const filteredSubjects = useMemo(() => {
+        const q = debouncedSearch.toLowerCase();
+        if (!q) return subjects;
+        return subjects.filter(s =>
+            s.name.toLowerCase().includes(q) ||
+            (s.code && s.code.toLowerCase().includes(q))
+        );
+    }, [subjects, debouncedSearch]);
 
     return (
       <>
