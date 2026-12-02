@@ -17,7 +17,7 @@ import {
 import { useAuth } from '@/hooks/useAuth';
 import { getDashboardRoute } from '@/utils/role-config';
 import Button from '@/components/ui/Button';
-import { TOUR_REPLAY_EVENT } from '@/components/ui/OnboardingTour';
+import OnboardingTour, { TOUR_REPLAY_EVENT } from '@/components/ui/OnboardingTour';
 
 interface FaqItem {
   id: string;
@@ -273,6 +273,14 @@ export default function HelpCenterPage() {
           </a>
         </section>
       </main>
+
+      {user && (
+        <OnboardingTour
+          userRole={user.role}
+          userName={user.firstName}
+          autoStart={false}
+        />
+      )}
     </div>
   );
 }

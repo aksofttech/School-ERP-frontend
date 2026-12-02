@@ -293,7 +293,7 @@ export default function DashboardLayout({ children, sections, role, headerExtra 
                     })}
                 </nav>
 
-                <OnboardingTour role={role} userName={user?.firstName} />
+                <OnboardingTour userRole={user?.role || role} userName={user?.firstName} />
             </div>
         </div>
     );

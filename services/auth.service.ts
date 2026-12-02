@@ -20,6 +20,7 @@ class AuthService {
    * Backend sets the JWT as an HTTP-Only cookie and returns user data only.
    */
   async login(credentials: LoginCredentials): Promise<CookieLoginResponse> {
+    apiClient.endLogout();
     const response = await apiClient.post<CookieLoginResponse>(
       API_ENDPOINTS.AUTH.LOGIN,
       credentials,
@@ -92,10 +93,16 @@ class AuthService {
    * Also clears any cached user data from localStorage.
    */
   async logout(): Promise<void> {
+    apiClient.beginLogout();
     try {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('user');
+        sessionStorage.removeItem('user');
+      }
       // Tell the backend to clear the HTTP-Only cookie (only the backend can do this)
-      await apiClient.post('/auth/logout');
+      await apiClient.post(API_ENDPOINTS.AUTH.LOGOUT);
     } finally {
+      apiClient.endLogout();
       // Clear any locally cached user data
       if (typeof window !== 'undefined') {
         localStorage.removeItem('user');
