@@ -2,10 +2,9 @@
  * Role-based Access Guard
  * Protects routes based on user role
  * Redirects to appropriate dashboard if role doesn't match
- * Uses localStorage for user data
  */
 
-import { useEffect, useState } from 'react';
+import React, { memo, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/router';
 import { useAuth } from '@/hooks/useAuth';
 import { getDashboardRoute, isValidRole, hasRole, UserRole } from '@/utils/role-config';
@@ -17,18 +16,29 @@ interface RoleGuardProps {
   redirectTo?: string;
 }
 
-export default function RoleGuard({ children, allowedRoles, redirectTo }: RoleGuardProps) {
+function RoleGuardInner({ children, allowedRoles, redirectTo }: RoleGuardProps) {
   const router = useRouter();
   const { user, loading, isAuthenticated } = useAuth();
+  const authed = isAuthenticated();
+  const allowedKey = allowedRoles.join('|');
+  const stableAllowedRoles = useMemo(
+    () => allowedRoles,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allowedKey],
+  );
 
-  const isAuthorized = !loading && isAuthenticated() && user && hasRole(user.role, allowedRoles);
+  const isAuthorized = !loading && authed && user && hasRole(user.role, stableAllowedRoles);
 
-  console.log('[RoleGuard] Rendering:', { loading, isAuthorized, userRole: user?.role, allowedRoles });
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'development') {
+      console.log('[RoleGuard] Auth check:', { loading, isAuthorized, userRole: user?.role, allowedRoles: stableAllowedRoles });
+    }
+  }, [loading, isAuthorized, user?.role, stableAllowedRoles]);
 
   useEffect(() => {
     if (loading) return;
 
-    if (!isAuthenticated() || !user) {
+    if (!authed || !user) {
       router.push('/auth/login');
       return;
     }
@@ -42,7 +52,7 @@ export default function RoleGuard({ children, allowedRoles, redirectTo }: RoleGu
     }
 
     // Check if user has required role
-    const hasRequiredRole = hasRole(userRole, allowedRoles);
+    const hasRequiredRole = hasRole(userRole, stableAllowedRoles);
     if (!hasRequiredRole) {
       // Redirect to user's dashboard if role doesn't match
       const dashboard = getDashboardRoute(userRole) || '/auth/login';
@@ -50,7 +60,7 @@ export default function RoleGuard({ children, allowedRoles, redirectTo }: RoleGu
         router.push(redirectTo || dashboard);
       }
     }
-  }, [loading, user, isAuthenticated, router, redirectTo, allowedRoles]);
+  }, [loading, user, authed, router, redirectTo, stableAllowedRoles]);
 
   if (loading) {
     return (
@@ -66,3 +76,13 @@ export default function RoleGuard({ children, allowedRoles, redirectTo }: RoleGu
 
   return <>{children}</>;
 }
+
+const RoleGuard = memo(
+  RoleGuardInner,
+  (prev, next) =>
+    prev.children === next.children &&
+    prev.redirectTo === next.redirectTo &&
+    prev.allowedRoles.join('|') === next.allowedRoles.join('|'),
+);
+
+export default RoleGuard;

@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -262,18 +263,21 @@ export function OfflineQueueProvider({ children }: { children: React.ReactNode }
 
   const pendingCount = queue.length;
 
+  const contextValue = useMemo<OfflineQueueContextValue>(
+    () => ({
+      isOnline,
+      queue,
+      pendingCount,
+      isSyncing,
+      enqueueMutation,
+      syncNow,
+      removeQueuedItem,
+    }),
+    [isOnline, queue, pendingCount, isSyncing, enqueueMutation, syncNow, removeQueuedItem],
+  );
+
   return (
-    <OfflineQueueContext.Provider
-      value={{
-        isOnline,
-        queue,
-        pendingCount,
-        isSyncing,
-        enqueueMutation,
-        syncNow,
-        removeQueuedItem,
-      }}
-    >
+    <OfflineQueueContext.Provider value={contextValue}>
       {children}
 
       {(!isOnline || pendingCount > 0 || isSyncing) && !(bannerDismissed && pendingCount === 0 && !isSyncing) && (

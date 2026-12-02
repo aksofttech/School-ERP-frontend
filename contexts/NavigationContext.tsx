@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useMemo, ReactNode } from 'react';
 import { useRouter } from 'next/router';
 
 export interface BreadcrumbItem {
@@ -47,8 +47,13 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     setOverridesState({});
   }, []);
 
+  const value = useMemo(
+    () => ({ overrides, setOverrides, clearOverrides }),
+    [overrides, setOverrides, clearOverrides],
+  );
+
   return (
-    <NavigationContext.Provider value={{ overrides, setOverrides, clearOverrides }}>
+    <NavigationContext.Provider value={value}>
       {children}
     </NavigationContext.Provider>
   );

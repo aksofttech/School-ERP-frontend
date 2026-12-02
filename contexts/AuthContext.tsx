@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
 import { useRouter } from 'next/router';
 import { User, LoginCredentials } from '@/utils/types';
 import { authService } from '@/services/auth.service';
@@ -157,8 +157,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
     }, []);
 
+    const authValue = useMemo<AuthContextType>(
+        () => ({
+            user,
+            loading,
+            authenticated,
+            login,
+            logout,
+            isAuthenticated: isAuthenticatedCheck,
+            updateUser,
+            refreshProfile,
+        }),
+        [user, loading, authenticated, login, logout, isAuthenticatedCheck, updateUser, refreshProfile]
+    );
+
     return (
-        <AuthContext.Provider value={{ user, loading, authenticated, login, logout, isAuthenticated: isAuthenticatedCheck, updateUser, refreshProfile }}>
+        <AuthContext.Provider value={authValue}>
             {children}
         </AuthContext.Provider>
     );

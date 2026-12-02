@@ -2,10 +2,10 @@
  * Authentication Guard
  * Protects routes that require authentication
  * Redirects to login if user is not authenticated
- * Uses localStorage for token check
+ * Uses HTTP-Only cookie-backed AuthContext state
  */
 
-import { useEffect } from 'react';
+import React, { memo, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import { useAuth } from '@/hooks/useAuth';
 import PageLoadingFallback from '@/components/ui/PageLoadingFallback';
@@ -14,22 +14,23 @@ interface AuthGuardProps {
   children: React.ReactNode;
 }
 
-export default function AuthGuard({ children }: AuthGuardProps) {
+function AuthGuardInner({ children }: AuthGuardProps) {
   const router = useRouter();
-  const { isAuthenticated, loading, user } = useAuth();
-
-  console.log('[AuthGuard] Rendering:', { loading, authenticated: isAuthenticated(), userEmail: user?.email });
+  const { isAuthenticated, loading } = useAuth();
+  const authed = isAuthenticated();
 
   useEffect(() => {
     // Only redirect if NOT loading and NOT authenticated
-    if (!loading && !isAuthenticated()) {
+    if (!loading && !authed) {
       const currentPath = router.pathname;
       if (currentPath !== '/auth/login') {
-        console.log('[AuthGuard] Redirecting to login from:', currentPath);
+        if (process.env.NODE_ENV === 'development') {
+          console.log('[AuthGuard] Redirecting to login from:', currentPath);
+        }
         router.replace('/auth/login');
       }
     }
-  }, [loading, isAuthenticated, router]);
+  }, [loading, authed, router]);
 
   if (loading) {
     return (
@@ -39,9 +40,12 @@ export default function AuthGuard({ children }: AuthGuardProps) {
     );
   }
 
-  if (!isAuthenticated()) {
+  if (!authed) {
     return null;
   }
 
   return <>{children}</>;
 }
+
+const AuthGuard = memo(AuthGuardInner);
+export default AuthGuard;

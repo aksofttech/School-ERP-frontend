@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, ReactNode, useEffect } from 'react';
+import React, { createContext, useState, useContext, useCallback, useMemo, ReactNode, useEffect } from 'react';
 import { statsService } from '@/services/stats.service';
 import { useAuthContext } from '@/contexts/AuthContext';
 
@@ -59,14 +59,14 @@ function ParentProviderInner({ children }: { children: ReactNode }) {
         }
     }, []);
 
-    const setSelectedChildId = (id: string | 'ALL') => {
+    const setSelectedChildId = useCallback((id: string | 'ALL') => {
         setSelectedChildIdState(id);
         if (typeof window !== 'undefined') {
             sessionStorage.setItem('parent_selected_child_id', id);
         }
-    };
+    }, []);
 
-    const fetchChildren = async () => {
+    const fetchChildren = useCallback(async () => {
         if (!user || user.role !== 'PARENT') {
             setLoading(false);
             return;
@@ -84,20 +84,25 @@ function ParentProviderInner({ children }: { children: ReactNode }) {
         } finally {
             setLoading(false);
         }
-    };
+    }, [user]);
 
     useEffect(() => {
         fetchChildren();
-    }, [user]);
+    }, [fetchChildren]);
+
+    const contextValue = useMemo<ParentContextType>(
+        () => ({
+            selectedChildId,
+            setSelectedChildId,
+            childrenList,
+            loading,
+            refresh: fetchChildren,
+        }),
+        [selectedChildId, setSelectedChildId, childrenList, loading, fetchChildren]
+    );
 
     return (
-        <ParentContext.Provider value={{ 
-            selectedChildId, 
-            setSelectedChildId, 
-            childrenList, 
-            loading,
-            refresh: fetchChildren 
-        }}>
+        <ParentContext.Provider value={contextValue}>
             {children}
         </ParentContext.Provider>
     );
