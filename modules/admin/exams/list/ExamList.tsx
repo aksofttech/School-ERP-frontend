@@ -500,11 +500,12 @@ export default function ExamList() {
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                   <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    className="size-8 p-0 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label="Exam actions"
+                                    className="size-10 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/80 text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 transition-all"
                                   >
-                                    <MoreVertical size={16} className="text-slate-500" />
+                                    <MoreVertical size={16} />
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" className="w-48 p-2 rounded-2xl">

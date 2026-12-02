@@ -251,8 +251,13 @@ export default function UsersList() {
                                         <td className="px-8 py-6 text-right">
                                             <DropdownMenu>
                                                 <DropdownMenuTrigger asChild>
-                                                    <Button variant="secondary" size="sm" className="size-10 rounded-xl hover:bg-white dark:hover:bg-slate-800 hover:shadow-md transition-all">
-                                                        <MoreHorizontal size={20} className="text-slate-400" />
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        aria-label={`Actions for ${user.firstName} ${user.lastName}`}
+                                                        className="size-10 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/80 text-slate-500 hover:text-slate-900 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-800 hover:shadow-sm transition-all"
+                                                    >
+                                                        <MoreHorizontal size={18} />
                                                     </Button>
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end" className="w-56 p-2 rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl">

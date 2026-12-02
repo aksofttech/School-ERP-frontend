@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import {
   CheckCircle2,
+  Headphones,
   MessageCircle,
   MessageSquarePlus,
   Send,
@@ -24,12 +25,25 @@ const CATEGORIES = [
 export default function SupportWidget() {
   const router = useRouter();
   const { user } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [category, setCategory] = useState('UX');
   const [rating, setRating] = useState(5);
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const launcherRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (launcherRef.current && !launcherRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [menuOpen]);
 
   const whatsappDigits = (
     process.env.NEXT_PUBLIC_WHATSAPP_SUPPORT || '919829000001'
@@ -64,7 +78,6 @@ export default function SupportWidget() {
         setSubmitted(false);
       }, 1200);
     } catch {
-      // Friendly error handled while offering offline fallback reassurance
       toast.error('Feedback bhejne mein dikkat aayi. Kripya thodi der baad try karein.');
     } finally {
       setSubmitting(false);
@@ -73,30 +86,50 @@ export default function SupportWidget() {
 
   return (
     <>
-      {/* Floating Support & Feedback Buttons positioned clear of mobile bottom nav */}
-      <div className="fixed bottom-20 lg:bottom-6 right-4 lg:right-6 z-40 flex flex-col items-end gap-2.5">
+      {/* Sleek compact launcher at bottom-right so it never blocks table action columns */}
+      <div
+        ref={launcherRef}
+        className="fixed bottom-20 lg:bottom-5 right-4 lg:right-5 z-40 flex flex-col items-end gap-2"
+      >
+        {menuOpen && (
+          <div className="flex flex-col items-end gap-2 mb-1 animate-in fade-in slide-in-from-bottom-2 duration-150">
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setFeedbackOpen(true);
+              }}
+              aria-label="Send Feedback"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-lg hover:border-primary/40 hover:text-primary dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 transition-all"
+            >
+              <MessageSquarePlus className="h-4 w-4 text-indigo-600" />
+              <span>Share Feedback</span>
+            </button>
+
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setMenuOpen(false)}
+              aria-label="WhatsApp Support"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-lg hover:bg-emerald-700 transition-all"
+            >
+              <MessageCircle className="h-4 w-4" />
+              <span>WhatsApp Support</span>
+            </a>
+          </div>
+        )}
+
         <button
           type="button"
-          onClick={() => setFeedbackOpen(true)}
-          aria-label="Send Feedback"
-          title="Share Feedback"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 shadow-lg hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 transition-all"
+          onClick={() => setMenuOpen((prev) => !prev)}
+          aria-expanded={menuOpen}
+          aria-label="Help, WhatsApp Support & Feedback"
+          title="Support & Feedback"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-slate-700 shadow-lg backdrop-blur hover:border-primary/40 hover:text-primary dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200 transition-all"
         >
-          <MessageSquarePlus className="h-5 w-5 text-indigo-600" />
-          <span className="hidden sm:inline">Feedback</span>
+          {menuOpen ? <X className="h-5 w-5" /> : <Headphones className="h-5 w-5 text-primary" />}
         </button>
-
-        <a
-          href={whatsappUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="WhatsApp Support"
-          title="WhatsApp Support"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-full bg-emerald-600 px-3.5 py-2.5 text-xs font-bold text-white shadow-xl hover:bg-emerald-700 transition-all"
-        >
-          <MessageCircle className="h-5 w-5" />
-          <span className="hidden sm:inline">WhatsApp Help</span>
-        </a>
       </div>
 
       {/* Feedback Modal */}
